@@ -135,13 +135,14 @@ export function useAiVisionScanner({
         if (meta) {
           modelMetaRef.current = meta;
           setModelMeta(meta);
-          const rawLabels: string[] =
-            Array.isArray(meta.labels) && meta.labels.length > 0
+          const parsedMetaLabels = parseClassLabels(
+            meta.labels && (Array.isArray(meta.labels) ? meta.labels.length > 0 : true)
               ? meta.labels
-              : Array.isArray((meta as any).daftar_kelas)
-                ? (meta as any).daftar_kelas
-                : [];
-          labelsRef.current = rawLabels;
+              : (meta as any).daftar_kelas
+          );
+          const labelsLookNumericOnly =
+            parsedMetaLabels.length > 0 && parsedMetaLabels.every((l) => /^\d+$/.test(l));
+          labelsRef.current = labelsLookNumericOnly ? [] : parsedMetaLabels;
 
           // Muat prototipe embedding toko & centroids model jika aktif model v2 Hybrid
           const isHybridEnabled =

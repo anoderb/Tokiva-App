@@ -40,10 +40,10 @@ export function PosProductCatalog({
 }) {
   return (
     <section className={`flex-1 min-w-0 ${visible ? "block" : "hidden lg:block"}`}>
-      {/* SEARCH & 3 INPUT METHODS BAR */}
-      <div className="flex items-center gap-1.5 sm:gap-2 mb-3">
+      {/* SEARCH & ACTION TOOLBAR */}
+      <div className="flex flex-col md:flex-row md:items-center gap-2 mb-3">
         <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-fg" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-fg" />
           <input
             value={searchQuery}
             onChange={(e) => onChangeSearch(e.target.value)}
@@ -54,79 +54,79 @@ export function PosProductCatalog({
                 onChangeSearch("");
               }
             }}
-            placeholder="Cari nama produk, SKU, atau scan barcode USB..."
-            className="w-full pl-9 pr-7 py-2 sm:py-2.5 border-2 border-border rounded-full text-xs sm:text-[13px] font-body outline-none focus:border-accent bg-card"
+            placeholder="Cari produk, SKU, atau barcode..."
+            className="w-full pl-9 pr-8 py-2 border-2 border-fg/80 focus:border-accent rounded-full text-xs sm:text-[13px] font-body outline-none bg-card shadow-[2px_2px_0px_#1E293B] transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => onChangeSearch("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-fg hover:text-fg font-bold text-xs cursor-pointer"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-fg hover:text-fg font-bold text-xs cursor-pointer"
             >
               ×
             </button>
           )}
         </div>
 
-        <button
-          onClick={onOpenBarcodeModal}
-          className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-full border-2 border-fg bg-card text-fg font-body font-bold text-[11px] sm:text-[12px] shadow-[2px_2px_0px_#1E293B] hover:bg-muted cursor-pointer flex items-center gap-1 shrink-0 transition-all"
-          title="Scan Barcode"
-        >
-          <Scan className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent" />
-          <span className="hidden sm:inline">Scan Barcode</span>
-          <span className="sm:hidden text-[11px]">Scan</span>
-        </button>
-
-        <button
-          onClick={onOpenAiModal}
-          className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full border-2 border-fg bg-accent text-white font-body font-bold text-[11px] sm:text-[12px] shadow-pop hover:shadow-pop-hover cursor-pointer flex items-center gap-1 shrink-0 transition-all"
-          title="Identifikasi AI"
-        >
-          <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          <span className="hidden sm:inline">Identifikasi AI</span>
-          <span className="sm:hidden text-[11px]">AI</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenPendingModal}
-          className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-full border-2 border-fg font-body font-bold text-[11px] sm:text-[12px] shadow-[2px_2px_0px_#1E293B] cursor-pointer flex items-center gap-1.5 shrink-0 transition-all ${
-            pendingCount > 0
-              ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
-              : "bg-card text-fg hover:bg-muted"
-          }`}
-          title="Daftar Transaksi Pending (Ditunda)"
-        >
-          <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          <span className="hidden sm:inline">Pending</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold border ${
-              pendingCount > 0
-                ? "bg-slate-950 text-amber-300 border-slate-950"
-                : "bg-muted text-muted-fg border-border"
-            }`}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={onOpenBarcodeModal}
+            className="px-3.5 py-2 rounded-full border-2 border-fg bg-card hover:bg-muted text-fg font-heading font-bold text-xs shadow-[2px_2px_0px_#1E293B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer flex items-center justify-center gap-1.5 flex-1 md:flex-none transition-all whitespace-nowrap"
+            title="Scan Barcode"
           >
-            {pendingCount}
-          </span>
-        </button>
+            <Scan className="w-3.5 h-3.5 text-accent" />
+            <span>Barcode</span>
+          </button>
 
-        <button
-          onClick={onRefresh}
-          className="p-2 sm:p-2.5 rounded-full border-2 border-border bg-card hover:bg-muted text-muted-fg hover:text-fg cursor-pointer shrink-0"
-          title="Muat Ulang Katalog"
-        >
-          <RefreshCw className={`w-4 h-4 ${loadingCatalog ? "animate-spin text-accent" : ""}`} />
-        </button>
+          <button
+            onClick={onOpenAiModal}
+            className="px-3.5 py-2 rounded-full border-2 border-fg bg-accent text-white font-heading font-bold text-xs shadow-[2px_2px_0px_#1E293B] hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer flex items-center justify-center gap-1.5 flex-1 md:flex-none transition-all whitespace-nowrap"
+            title="Identifikasi AI"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Scan AI</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPendingModal}
+            className={`px-3.5 py-2 rounded-full border-2 border-fg font-heading font-bold text-xs shadow-[2px_2px_0px_#1E293B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
+              pendingCount > 0
+                ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                : "bg-card hover:bg-muted text-fg"
+            }`}
+            title="Daftar Transaksi Pending (Ditunda)"
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Pending</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold border ${
+                pendingCount > 0
+                  ? "bg-slate-950 text-amber-300 border-slate-950"
+                  : "bg-muted text-muted-fg border-fg/25"
+              }`}
+            >
+              {pendingCount}
+            </span>
+          </button>
+
+          <button
+            onClick={onRefresh}
+            className="p-2 rounded-full border-2 border-fg bg-card hover:bg-muted text-fg shadow-[2px_2px_0px_#1E293B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer shrink-0 transition-all"
+            title="Muat Ulang Katalog"
+          >
+            <RefreshCw className={`w-4 h-4 ${loadingCatalog ? "animate-spin text-accent" : ""}`} />
+          </button>
+        </div>
       </div>
 
       {/* CATEGORY FILTER PILLS */}
-      <div className="flex gap-1.5 sm:gap-2 mb-3 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pt-0.5 pb-1 px-0.5 no-scrollbar">
         <button
           onClick={() => onSelectCategory("Semua")}
-          className={`px-3 py-1.5 rounded-full border-2 text-[11px] sm:text-[12px] font-medium cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+          className={`px-3.5 py-1 rounded-full border-2 text-xs font-heading cursor-pointer transition-all whitespace-nowrap shrink-0 ${
             selectedCategory === "Semua"
-              ? "bg-accent text-white border-fg shadow-[2px_2px_0px_#1E293B]"
-              : "border-border bg-card hover:bg-muted text-fg"
+              ? "bg-accent text-white border-fg font-bold shadow-[2px_2px_0px_#1E293B]"
+              : "border-fg/25 bg-card hover:border-fg hover:bg-muted text-fg font-semibold"
           }`}
         >
           Semua
@@ -135,10 +135,10 @@ export function PosProductCatalog({
           <button
             key={cat.id}
             onClick={() => onSelectCategory(cat.id)}
-            className={`px-3 py-1.5 rounded-full border-2 text-[11px] sm:text-[12px] font-medium cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1 rounded-full border-2 text-xs font-heading cursor-pointer transition-all whitespace-nowrap shrink-0 ${
               selectedCategory === cat.id
-                ? "bg-accent text-white border-fg shadow-[2px_2px_0px_#1E293B]"
-                : "border-border bg-card hover:bg-muted text-fg"
+                ? "bg-accent text-white border-fg font-bold shadow-[2px_2px_0px_#1E293B]"
+                : "border-fg/25 bg-card hover:border-fg hover:bg-muted text-fg font-semibold"
             }`}
           >
             {cat.nama}

@@ -13,37 +13,35 @@ export default function PenjualanOwnerPage() {
 
   return (
     <OwnerLayout
-      title="Penjualan & Riwayat Transaksi Toko"
-      desc="Layani transaksi langsung melalui terminal POS atau pantau seluruh riwayat transaksi dari semua kasir."
+      title="Penjualan & Transaksi"
+      desc="Terminal POS langsung & riwayat transaksi toko."
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <div className="inline-flex p-1 rounded-xl bg-muted border-2 border-fg shadow-[2px_2px_0px_#1E293B]">
-          <button
-            type="button"
-            onClick={() => setActiveTab("pos")}
-            className={`px-3.5 py-2 rounded-lg text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-              activeTab === "pos"
-                ? "bg-accent text-white border-2 border-fg shadow-xs"
-                : "text-muted-fg hover:text-fg"
-            }`}
-          >
-            <ShoppingCart className="w-4 h-4" />
-            <span>Terminal POS Kasir</span>
-          </button>
+      <div className="inline-flex items-center gap-1 p-1 bg-card border-2 border-fg rounded-full shadow-[2px_2px_0px_#1E293B] mb-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pos")}
+          className={`px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-heading font-bold flex items-center gap-1.5 border-2 cursor-pointer transition-all whitespace-nowrap ${
+            activeTab === "pos"
+              ? "bg-accent text-white border-fg"
+              : "bg-transparent text-muted-fg hover:text-fg border-transparent"
+          }`}
+        >
+          <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <span>POS Kasir</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("riwayat")}
-            className={`px-3.5 py-2 rounded-lg text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-              activeTab === "riwayat"
-                ? "bg-accent text-white border-2 border-fg shadow-xs"
-                : "text-muted-fg hover:text-fg"
-            }`}
-          >
-            <ReceiptText className="w-4 h-4" />
-            <span>Riwayat Seluruh Transaksi</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab("riwayat")}
+          className={`px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-heading font-bold flex items-center gap-1.5 border-2 cursor-pointer transition-all whitespace-nowrap ${
+            activeTab === "riwayat"
+              ? "bg-accent text-white border-fg"
+              : "bg-transparent text-muted-fg hover:text-fg border-transparent"
+          }`}
+        >
+          <ReceiptText className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <span>Riwayat Transaksi</span>
+        </button>
       </div>
 
       {activeTab === "pos" ? (

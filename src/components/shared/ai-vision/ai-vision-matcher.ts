@@ -13,13 +13,16 @@ export function matchAiLabelToProduct(
   kelasList: AIKelas[],
   products: Produk[]
 ): { product: Produk | null; kelas?: AIKelas } {
-  const cleanLabel = label.toLowerCase().replace(/[_-]/g, " ").trim();
-  const slugLabel = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const safeLabel = String(label ?? "").trim();
+  if (!safeLabel) return { product: null };
+
+  const cleanLabel = safeLabel.toLowerCase().replace(/[_-]/g, " ").trim();
+  const slugLabel = safeLabel.toLowerCase().replace(/[^a-z0-9]/g, "");
 
   const matchedKelas = kelasList.find((k) => {
     const kNameSlug = k.nama.toLowerCase().replace(/[^a-z0-9]/g, "");
     return (
-      k.kode_kelas.toLowerCase() === label.toLowerCase() ||
+      k.kode_kelas.toLowerCase() === safeLabel.toLowerCase() ||
       k.nama.toLowerCase() === cleanLabel ||
       kNameSlug === slugLabel
     );

@@ -94,31 +94,35 @@ export function PosTerminal({
         </div>
         )}
 
-        <div className="lg:hidden flex items-center p-1 bg-muted border-2 border-fg rounded-xl mb-3 shadow-[2px_2px_0px_#1E293B]">
+        <div className="lg:hidden flex items-center gap-1 p-1 bg-card border-2 border-fg rounded-full shadow-[2px_2px_0px_#1E293B] mb-3">
           <button
             type="button"
             onClick={() => pos.setMobileTab("katalog")}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${pos.mobileTab === "katalog" ? "bg-accent text-white border-2 border-fg shadow-sm" : "text-muted-fg hover:text-fg"
-              }`}
+            className={`flex-1 py-1.5 text-xs font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              pos.mobileTab === "katalog"
+                ? "bg-accent text-white border-fg"
+                : "bg-transparent text-muted-fg hover:text-fg border-transparent"
+            }`}
           >
-            <Store className="w-4 h-4" />
-            <span>Katalog Produk</span>
+            <Store className="w-3.5 h-3.5" />
+            <span>Katalog</span>
           </button>
           <button
             type="button"
             onClick={() => pos.setMobileTab("keranjang")}
-            className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer relative ${pos.mobileTab === "keranjang" ? "bg-accent text-white border-2 border-fg shadow-sm" : "text-muted-fg hover:text-fg"
-              }`}
+            className={`flex-1 py-1.5 text-xs font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer relative ${
+              pos.mobileTab === "keranjang"
+                ? "bg-accent text-white border-fg"
+                : "bg-transparent text-muted-fg hover:text-fg border-transparent"
+            }`}
           >
-            <ShoppingCart className="w-4 h-4" />
+            <ShoppingCart className="w-3.5 h-3.5" />
             <span>Keranjang</span>
-              {
-                pos.cartTotalQty > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white border border-white ml-0.5">
-                    {pos.cartTotalQty}
-                  </span>
-                )
-              }
+            {pos.cartTotalQty > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white border border-fg ml-0.5">
+                {pos.cartTotalQty}
+              </span>
+            )}
           </button>
         </div>
 
