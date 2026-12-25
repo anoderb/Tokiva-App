@@ -13,6 +13,7 @@ import { tokoService } from "@/lib/services/toko.service";
 import { authService } from "@/lib/services/auth.service";
 import { posService } from "@/lib/services/pos.service";
 import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
+import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
 import {
   Store,
   ReceiptText,
@@ -21,20 +22,24 @@ import {
   Save,
   Upload,
   Camera,
-  CheckCircle2,
-  AlertTriangle,
   Trash2,
   Sparkles,
-  RefreshCw,
-  ExternalLink,
 } from "lucide-react";
+
+type SavingSection = "info" | "struk" | "qris" | "keamanan" | null;
+
+const OWNER_SECTIONS = [
+  { id: "info", label: "Informasi Toko", icon: Store },
+  { id: "struk", label: "Struk Thermal", icon: ReceiptText },
+  { id: "qris", label: "Pembayaran QRIS", icon: QrCode },
+  { id: "keamanan", label: "Keamanan Akun", icon: Shield },
+] as const;
 
 export default function PengaturanPage() {
   const { toast } = useToast();
   const { refreshSession } = useAuth();
 
-  const [section, setSection] = useState<"info" | "struk" | "qris" | "keamanan">("info");
-  const [saving, setSaving] = useState(false);
+  const [savingSection, setSavingSection] = useState<SavingSection>(null);
   const [qrisDeleteConfirmOpen, setQrisDeleteConfirmOpen] = useState(false);
 
   const [infoForm, setInfoForm] = useState({
@@ -104,7 +109,7 @@ export default function PengaturanPage() {
 
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setSavingSection("info");
     try {
       await tokoService.updateProfilToko(infoForm);
       await refreshSession();
@@ -112,13 +117,13 @@ export default function PengaturanPage() {
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan profil toko");
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
   const handleSaveStruk = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setSavingSection("struk");
     try {
       await tokoService.updateStruk(strukForm);
       await refreshSession();
@@ -126,13 +131,13 @@ export default function PengaturanPage() {
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan pengaturan struk");
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
   const handleSaveQris = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setSavingSection("qris");
     try {
       const cleanString = qrisStringInput.trim();
       await tokoService.updateQRIS({
@@ -145,7 +150,7 @@ export default function PengaturanPage() {
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan pengaturan QRIS");
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
@@ -154,7 +159,7 @@ export default function PengaturanPage() {
   };
 
   const executeHapusQris = async () => {
-    setSaving(true);
+    setSavingSection("qris");
     try {
       await tokoService.updateQRIS({
         qris_string: "",
@@ -170,7 +175,7 @@ export default function PengaturanPage() {
     } catch (err: any) {
       toast.error(err?.message || "Gagal menghapus QRIS");
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
@@ -236,7 +241,7 @@ export default function PengaturanPage() {
       toast.error("Konfirmasi kata sandi tidak cocok");
       return;
     }
-    setSaving(true);
+    setSavingSection("keamanan");
     try {
       await authService.updatePassword({
         password_lama: pwForm.password_lama,
@@ -247,7 +252,7 @@ export default function PengaturanPage() {
     } catch (err: any) {
       toast.error(err?.message || "Gagal mengubah kata sandi");
     } finally {
-      setSaving(false);
+      setSavingSection(null);
     }
   };
 
@@ -258,315 +263,307 @@ export default function PengaturanPage() {
       title="Pengaturan Toko"
       desc="Kelola identitas toko, format cetak struk thermal, konversi QRIS dinamis, dan keamanan akun."
     >
-      <div className="flex flex-wrap gap-2 mb-5">
-        {[
-          { id: "info", label: "Informasi Toko", icon: Store },
-          { id: "struk", label: "Struk Thermal", icon: ReceiptText },
-          { id: "qris", label: "Pembayaran QRIS", icon: QrCode },
-          { id: "keamanan", label: "Keamanan Akun", icon: Shield },
-        ].map((nav) => {
-          const Icon = nav.icon;
-          const active = section === nav.id;
-          return (
-            <button
-              key={nav.id}
-              onClick={() => setSection(nav.id as any)}
-              className={`px-4 py-2 rounded-full text-xs font-heading font-bold flex items-center gap-1.5 border-2 cursor-pointer transition-all ${
-                active
-                  ? "bg-accent text-white border-fg shadow-[2px_2px_0px_#1E293B]"
-                  : "bg-card border-border text-muted-fg hover:text-fg"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{nav.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <SettingsQuickJump sections={OWNER_SECTIONS} className="mb-5" />
 
-      {section === "info" && (
-        <SectionCard title="Profil & Identitas Toko">
-          <form onSubmit={handleSaveInfo} className="space-y-3 text-xs max-w-xl">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="font-bold block mb-1">Nama Toko *</label>
-                <input
-                  required
-                  value={infoForm.nama}
-                  onChange={(e) => setInfoForm((p) => ({ ...p, nama: e.target.value }))}
-                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">Nama Pemilik</label>
-                <input
-                  value={infoForm.pemilik}
-                  onChange={(e) => setInfoForm((p) => ({ ...p, pemilik: e.target.value }))}
-                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">Nomor Telepon Toko</label>
-                <input
-                  value={infoForm.telepon}
-                  onChange={(e) => setInfoForm((p) => ({ ...p, telepon: e.target.value }))}
-                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">Kota / Kabupaten</label>
-                <input
-                  value={infoForm.kota}
-                  onChange={(e) => setInfoForm((p) => ({ ...p, kota: e.target.value }))}
-                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="font-bold block mb-1">Alamat Lengkap</label>
-                <textarea
-                  rows={2}
-                  value={infoForm.alamat}
-                  onChange={(e) => setInfoForm((p) => ({ ...p, alamat: e.target.value }))}
-                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-                />
-              </div>
-            </div>
-            <Button type="submit" icon={Save} disabled={saving}>
-              {saving ? "Menyimpan..." : "Simpan Informasi Toko"}
-            </Button>
-          </form>
-        </SectionCard>
-      )}
-
-      {section === "struk" && (
-        <SectionCard title="Format Cetak Struk Thermal (58mm / 80mm)">
-          <form onSubmit={handleSaveStruk} className="space-y-3 text-xs max-w-xl">
-            <div>
-              <label className="font-bold block mb-1">Ukuran Kertas Printer Thermal</label>
-              <select
-                value={strukForm.lebar_kertas}
-                onChange={(e) =>
-                  setStrukForm((p) => ({ ...p, lebar_kertas: e.target.value as any }))
-                }
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              >
-                <option value="58mm">58 mm (Standar Mini Thermal)</option>
-                <option value="80mm">80 mm (Lebar Kasir Desktop)</option>
-              </select>
-            </div>
-            <div>
-              <label className="font-bold block mb-1">Sub-Judul (Header) Struk</label>
-              <input
-                value={strukForm.struk_header}
-                onChange={(e) =>
-                  setStrukForm((p) => ({ ...p, struk_header: e.target.value }))
-                }
-                placeholder="Contoh: Sedia Sembako & Kebutuhan Harian"
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              />
-            </div>
-            <div>
-              <label className="font-bold block mb-1">Pesan Kaki (Footer) Struk</label>
-              <textarea
-                rows={2}
-                value={strukForm.struk_footer}
-                onChange={(e) =>
-                  setStrukForm((p) => ({ ...p, struk_footer: e.target.value }))
-                }
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              />
-            </div>
-            <Button type="submit" icon={Save} disabled={saving}>
-              {saving ? "Menyimpan..." : "Simpan Pengaturan Struk"}
-            </Button>
-          </form>
-        </SectionCard>
-      )}
-
-      {section === "qris" && (
-        <div className="space-y-4 max-w-2xl">
-          {/* Card Status Verifikasi QRIS EMVCo */}
-          <SectionCard title="Status QRIS Dinamis Toko">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 rounded-lg border-2 border-fg bg-card shadow-pop-soft">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 border-2 border-fg ${
-                    isQrisActive ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  <QrCode className="w-6 h-6" />
+      <div className="max-w-3xl space-y-5">
+        {/* BAGIAN 1: INFORMASI TOKO */}
+        <div id="info" className="scroll-mt-24">
+          <SectionCard title="Profil & Identitas Toko">
+            <form onSubmit={handleSaveInfo} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Nama Toko *</label>
+                  <input
+                    required
+                    value={infoForm.nama}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, nama: e.target.value }))}
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-fg">
-                      {qrisStatusData?.merchant_name || infoForm.nama || "Belum Dikonfigurasi"}
-                    </span>
-                    <Badge variant={isQrisActive ? "green" : "yellow"}>
-                      {isQrisActive ? "Aktif & Terverifikasi" : "Belum Aktif"}
-                    </Badge>
-                  </div>
-                  <div className="text-[11px] text-muted-fg mt-0.5">
-                    {isQrisActive
-                      ? `Kota: ${qrisStatusData?.merchant_city || infoForm.kota || "-"} · MID: ${
-                          qrisStatusData?.qris_mid || qrisStatusData?.qris_info?.merchant_id || "-"
-                        }`
-                      : "Unggah foto QRIS asli atau scan dengan kamera untuk mengaktifkan pembayaran otomatis."}
-                  </div>
-                </div>
-              </div>
-
-              {isQrisActive && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleSimulasiQrisDinamis}
-                    disabled={loadingSimulasi}
-                    className="border-2 border-fg font-bold text-xs"
-                    title="Uji coba konversi QRIS dinamis untuk nominal Rp15.000"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-accent mr-1" />
-                    <span>{loadingSimulasi ? "Memproses..." : "Uji Coba Dinamis"}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleHapusQris}
-                    disabled={saving}
-                    className="border-2 border-red-500 text-red-600 hover:bg-red-50 font-bold text-xs"
-                    title="Hapus QRIS toko"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              )}
-            </div>
-          </SectionCard>
-
-          {/* Form Konfigurasi QRIS Statis */}
-          <SectionCard title="Unggah / Pindai QRIS Statis Toko">
-            <form onSubmit={handleSaveQris} className="space-y-3.5 text-xs">
-              <p className="text-muted-fg leading-relaxed">
-                Tokiva secara otomatis mengonversi kode QRIS statis toko Anda (BCA, Mandiri, BRI, BNI, GoPay, OVO, ShopeePay, DANA) menjadi <strong>QRIS Dinamis</strong> ber-nominal otomatis saat kasir memproses checkout tanpa potongan biaya pihak ketiga.
-              </p>
-
-              {/* Pilihan Input: Unggah Gambar atau Scan Kamera */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <label className="p-3.5 border-2 border-dashed border-border hover:border-fg rounded-lg bg-muted/20 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition-colors">
-                  <Upload className="w-6 h-6 text-accent" />
-                  <div>
-                    <span className="font-bold block text-fg">Pilih Berkas Foto QRIS</span>
-                    <span className="text-[10px] text-muted-fg">PNG, JPG, atau tangkapan layar e-wallet</span>
-                  </div>
+                  <label className="font-bold block mb-1">Nama Pemilik</label>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleUploadQrisImage}
-                    className="hidden"
+                    value={infoForm.pemilik}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, pemilik: e.target.value }))}
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
                   />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => setIsScanQrisModalOpen(true)}
-                  className="p-3.5 border-2 border-dashed border-border hover:border-fg rounded-lg bg-muted/20 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition-colors"
-                >
-                  <Camera className="w-6 h-6 text-accent" />
-                  <div>
-                    <span className="font-bold block text-fg">Pindai Standee via Kamera</span>
-                    <span className="text-[10px] text-muted-fg">Arahkan kamera ke stiker / akrilik QRIS</span>
-                  </div>
-                </button>
-              </div>
-
-              {/* Preview Gambar jika ada */}
-              {qrisFotoUrl && (
-                <div className="flex items-center gap-3 p-2.5 bg-card border-2 border-border rounded-lg">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={qrisFotoUrl}
-                    alt="Preview QRIS"
-                    className="w-16 h-16 object-contain border border-border rounded bg-white"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="font-bold text-xs text-fg block">Foto QRIS Terpilih</span>
-                    <span className="text-[10px] text-muted-fg font-mono truncate block">
-                      {qrisFotoUrl}
-                    </span>
-                  </div>
                 </div>
-              )}
-
-              {/* Teks String QRIS EMVCo */}
-              <div>
-                <label className="font-bold block mb-1">
-                  String Payload QRIS EMVCo (Otomatis terisi saat discan):
-                </label>
-                <textarea
-                  rows={3}
-                  value={qrisStringInput}
-                  onChange={(e) => setQrisStringInput(e.target.value)}
-                  placeholder="00020101021126... (Bisa ditempel langsung jika memiliki teks kode)"
-                  className="w-full px-3 py-2 border-2 border-border rounded font-mono text-[11px] bg-card outline-none focus:border-accent"
-                />
+                <div>
+                  <label className="font-bold block mb-1">Nomor Telepon Toko</label>
+                  <input
+                    value={infoForm.telepon}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, telepon: e.target.value }))}
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Kota / Kabupaten</label>
+                  <input
+                    value={infoForm.kota}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, kota: e.target.value }))}
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="font-bold block mb-1">Alamat Lengkap</label>
+                  <textarea
+                    rows={2}
+                    value={infoForm.alamat}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, alamat: e.target.value }))}
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
               </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <Button type="submit" icon={Save} disabled={saving}>
-                  {saving ? "Menyimpan & Memverifikasi..." : "Simpan & Aktifkan QRIS"}
+              <div className="flex justify-end pt-2 border-t border-border">
+                <Button type="submit" icon={Save} disabled={savingSection === "info"}>
+                  {savingSection === "info" ? "Menyimpan..." : "Simpan Informasi Toko"}
                 </Button>
               </div>
             </form>
           </SectionCard>
         </div>
-      )}
 
-      {section === "keamanan" && (
-        <SectionCard title="Ubah Kata Sandi Akun Owner">
-          <form onSubmit={handleSavePassword} className="space-y-3 text-xs max-w-md">
-            <div>
-              <label className="font-bold block mb-1">Kata Sandi Saat Ini *</label>
-              <input
-                type="password"
-                required
-                value={pwForm.password_lama}
-                onChange={(e) =>
-                  setPwForm((p) => ({ ...p, password_lama: e.target.value }))
-                }
-                placeholder="Masukkan kata sandi saat ini"
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              />
+        {/* BAGIAN 2: STRUK THERMAL */}
+        <div id="struk" className="scroll-mt-24">
+          <SectionCard title="Format Cetak Struk Thermal (58mm / 80mm)">
+            <form onSubmit={handleSaveStruk} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Ukuran Kertas Printer Thermal</label>
+                  <select
+                    value={strukForm.lebar_kertas}
+                    onChange={(e) =>
+                      setStrukForm((p) => ({ ...p, lebar_kertas: e.target.value as any }))
+                    }
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  >
+                    <option value="58mm">58 mm (Standar Mini Thermal)</option>
+                    <option value="80mm">80 mm (Lebar Kasir Desktop)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Sub-Judul (Header) Struk</label>
+                  <input
+                    value={strukForm.struk_header}
+                    onChange={(e) =>
+                      setStrukForm((p) => ({ ...p, struk_header: e.target.value }))
+                    }
+                    placeholder="Contoh: Sedia Sembako & Kebutuhan Harian"
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold block mb-1">Pesan Kaki (Footer) Struk</label>
+                <textarea
+                  rows={2}
+                  value={strukForm.struk_footer}
+                  onChange={(e) =>
+                    setStrukForm((p) => ({ ...p, struk_footer: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                />
+              </div>
+              <div className="flex justify-end pt-2 border-t border-border">
+                <Button type="submit" icon={Save} disabled={savingSection === "struk"}>
+                  {savingSection === "struk" ? "Menyimpan..." : "Simpan Pengaturan Struk"}
+                </Button>
+              </div>
+            </form>
+          </SectionCard>
+        </div>
+
+        {/* BAGIAN 3: PEMBAYARAN QRIS (1 KARTU TERPADU) */}
+        <div id="qris" className="scroll-mt-24">
+          <SectionCard
+            title="Pembayaran QRIS Dinamis"
+            desc="Status verifikasi & konfigurasi QRIS statis toko untuk konversi nominal otomatis saat checkout."
+          >
+            <div className="space-y-4 text-xs">
+              {/* Banner Status Verifikasi QRIS */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 rounded-lg border-2 border-fg bg-muted/30">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 border-2 border-fg ${
+                      isQrisActive ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    <QrCode className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-fg">
+                        {qrisStatusData?.merchant_name || infoForm.nama || "Belum Dikonfigurasi"}
+                      </span>
+                      <Badge variant={isQrisActive ? "green" : "yellow"}>
+                        {isQrisActive ? "Aktif & Terverifikasi" : "Belum Aktif"}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px] text-muted-fg mt-0.5">
+                      {isQrisActive
+                        ? `Kota: ${qrisStatusData?.merchant_city || infoForm.kota || "-"} · MID: ${
+                            qrisStatusData?.qris_mid || qrisStatusData?.qris_info?.merchant_id || "-"
+                          }`
+                        : "Unggah foto QRIS asli atau pindai dengan kamera untuk mengaktifkan pembayaran otomatis."}
+                    </div>
+                  </div>
+                </div>
+
+                {isQrisActive && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleSimulasiQrisDinamis}
+                      disabled={loadingSimulasi}
+                      className="border-2 border-fg font-bold text-xs"
+                      title="Uji coba konversi QRIS dinamis untuk nominal Rp15.000"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-accent mr-1" />
+                      <span>{loadingSimulasi ? "Memproses..." : "Uji Coba Dinamis"}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleHapusQris}
+                      disabled={savingSection === "qris"}
+                      className="border-2 border-red-500 text-red-600 hover:bg-red-50 font-bold text-xs"
+                      title="Hapus QRIS toko"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Form Konfigurasi QRIS Statis */}
+              <form onSubmit={handleSaveQris} className="space-y-3.5">
+                <p className="text-muted-fg leading-relaxed">
+                  Tokiva secara otomatis mengonversi kode QRIS statis toko Anda (BCA, Mandiri, BRI, BNI, GoPay, OVO, ShopeePay, DANA) menjadi <strong>QRIS Dinamis</strong> ber-nominal otomatis saat kasir memproses checkout tanpa potongan biaya pihak ketiga.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="p-3.5 border-2 border-dashed border-border hover:border-fg rounded-lg bg-muted/20 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition-colors">
+                    <Upload className="w-6 h-6 text-accent" />
+                    <div>
+                      <span className="font-bold block text-fg">Pilih Berkas Foto QRIS</span>
+                      <span className="text-[10px] text-muted-fg">PNG, JPG, atau tangkapan layar e-wallet</span>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadQrisImage}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsScanQrisModalOpen(true)}
+                    className="p-3.5 border-2 border-dashed border-border hover:border-fg rounded-lg bg-muted/20 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition-colors"
+                  >
+                    <Camera className="w-6 h-6 text-accent" />
+                    <div>
+                      <span className="font-bold block text-fg">Pindai Standee via Kamera</span>
+                      <span className="text-[10px] text-muted-fg">Arahkan kamera ke stiker / akrilik QRIS</span>
+                    </div>
+                  </button>
+                </div>
+
+                {qrisFotoUrl && (
+                  <div className="flex items-center gap-3 p-2.5 bg-card border-2 border-border rounded-lg">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={qrisFotoUrl}
+                      alt="Preview QRIS"
+                      className="w-16 h-16 object-contain border border-border rounded bg-white"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-bold text-xs text-fg block">Foto QRIS Terpilih</span>
+                      <span className="text-[10px] text-muted-fg font-mono truncate block">
+                        {qrisFotoUrl}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="font-bold block mb-1">
+                    String Payload QRIS EMVCo (Otomatis terisi saat discan):
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={qrisStringInput}
+                    onChange={(e) => setQrisStringInput(e.target.value)}
+                    placeholder="00020101021126... (Bisa ditempel langsung jika memiliki teks kode)"
+                    className="w-full px-3 py-2 border-2 border-border rounded font-mono text-[11px] bg-card outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div className="flex justify-end pt-2 border-t border-border">
+                  <Button type="submit" icon={Save} disabled={savingSection === "qris"}>
+                    {savingSection === "qris" ? "Menyimpan & Memverifikasi..." : "Simpan & Aktifkan QRIS"}
+                  </Button>
+                </div>
+              </form>
             </div>
-            <div>
-              <label className="font-bold block mb-1">Kata Sandi Baru *</label>
-              <input
-                type="password"
-                required
-                value={pwForm.password_baru}
-                onChange={(e) =>
-                  setPwForm((p) => ({ ...p, password_baru: e.target.value }))
-                }
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              />
-            </div>
-            <div>
-              <label className="font-bold block mb-1">Konfirmasi Kata Sandi Baru *</label>
-              <input
-                type="password"
-                required
-                value={pwForm.konfirmasi}
-                onChange={(e) => setPwForm((p) => ({ ...p, konfirmasi: e.target.value }))}
-                className="w-full px-3 py-2 border-2 border-border rounded bg-card"
-              />
-            </div>
-            <Button type="submit" icon={Save} disabled={saving}>
-              Perbarui Kata Sandi
-            </Button>
-          </form>
-        </SectionCard>
-      )}
+          </SectionCard>
+        </div>
+
+        {/* BAGIAN 4: KEAMANAN AKUN */}
+        <div id="keamanan" className="scroll-mt-24">
+          <SectionCard title="Ubah Kata Sandi Akun Owner">
+            <form onSubmit={handleSavePassword} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Kata Sandi Saat Ini *</label>
+                  <input
+                    type="password"
+                    required
+                    value={pwForm.password_lama}
+                    onChange={(e) =>
+                      setPwForm((p) => ({ ...p, password_lama: e.target.value }))
+                    }
+                    placeholder="Masukkan kata sandi saat ini"
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Kata Sandi Baru *</label>
+                  <input
+                    type="password"
+                    required
+                    value={pwForm.password_baru}
+                    onChange={(e) =>
+                      setPwForm((p) => ({ ...p, password_baru: e.target.value }))
+                    }
+                    placeholder="Minimal 6 karakter"
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Konfirmasi Kata Sandi Baru *</label>
+                  <input
+                    type="password"
+                    required
+                    value={pwForm.konfirmasi}
+                    onChange={(e) => setPwForm((p) => ({ ...p, konfirmasi: e.target.value }))}
+                    placeholder="Ulangi kata sandi baru"
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end pt-2 border-t border-border">
+                <Button type="submit" icon={Save} disabled={savingSection === "keamanan"}>
+                  {savingSection === "keamanan" ? "Memperbarui..." : "Perbarui Kata Sandi"}
+                </Button>
+              </div>
+            </form>
+          </SectionCard>
+        </div>
+      </div>
 
       {/* Modal Pindai QRIS via Kamera */}
       <BarcodeScannerModal
@@ -640,7 +637,7 @@ export default function PengaturanPage() {
         open={qrisDeleteConfirmOpen}
         onClose={() => setQrisDeleteConfirmOpen(false)}
         onConfirm={executeHapusQris}
-        loading={saving}
+        loading={savingSection === "qris"}
         title="Hapus Konfigurasi QRIS?"
         message="Apakah Anda yakin ingin menghapus konfigurasi QRIS toko ini? Transaksi POS tidak akan dapat menggunakan QRIS dinamis."
         confirmText="Ya, Hapus QRIS"

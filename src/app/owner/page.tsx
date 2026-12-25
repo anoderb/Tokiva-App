@@ -24,7 +24,7 @@ const QUICK_ACTIONS = [
   { label: "Buka Kasir POS", href: "/owner/penjualan", icon: ShoppingCart, accent: true },
   { label: "Kelola Produk", href: "/owner/produk", icon: Package, accent: false },
   { label: "Catat Kulakan", href: "/owner/pembelian", icon: Truck, accent: false },
-  { label: "Laporan Analitik", href: "/owner/laporan", icon: ChartNoAxesCombined, accent: false },
+  { label: "Laporan Analitik", href: "/owner/keuangan?tab=laporan", icon: ChartNoAxesCombined, accent: false },
 ];
 
 export default function OwnerDashboardPage() {

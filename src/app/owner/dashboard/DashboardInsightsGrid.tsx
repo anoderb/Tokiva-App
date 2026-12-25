@@ -26,7 +26,7 @@ export function DashboardInsightsGrid({
         title="Produk Terlaris (7 Hari)"
         desc="Kontribusi produk dengan nilai penjualan tertinggi di toko."
         customAction={
-          <Link href="/owner/laporan" className="text-xs font-bold text-accent hover:underline inline-flex items-center gap-1">
+          <Link href="/owner/keuangan?tab=laporan" className="text-xs font-bold text-accent hover:underline inline-flex items-center gap-1">
             Lihat Laporan <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         }

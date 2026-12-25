@@ -5,11 +5,12 @@ import { OwnerLayout } from "@/components/layout/owner-layout";
 import { CashierHeader } from "@/components/layout/cashier-header";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
-import { AlertTriangle, ShoppingCart, Store } from "lucide-react";
+import { AlertTriangle, ReceiptText, ShoppingCart, Store } from "lucide-react";
 import type { PosMode } from "./pos/pos-types";
 import { usePosTerminal } from "./pos/usePosTerminal";
 import { PosProductCatalog } from "./pos/pos-product-catalog";
 import { PosCartSidebar } from "./pos/pos-cart-sidebar";
+import { PosRecentTransactionsCard } from "./pos/pos-recent-transactions";
 import { PosPaymentModal } from "./pos/pos-payment-modal";
 import { PosUtilityModals } from "./pos/pos-utility-modals";
 
@@ -94,39 +95,51 @@ export function PosTerminal({
         </div>
         )}
 
-        <div className="lg:hidden flex items-center gap-1 p-1 bg-card border-2 border-fg rounded-full shadow-[2px_2px_0px_#1E293B] mb-3">
+        <div className="md:hidden w-full flex items-center gap-1 p-1 bg-card border-2 border-fg rounded-full shadow-[2px_2px_0px_#1E293B] mb-2.5">
           <button
             type="button"
             onClick={() => pos.setMobileTab("katalog")}
-            className={`flex-1 py-1.5 text-xs font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`flex-1 py-1 px-1.5 text-[11px] font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
               pos.mobileTab === "katalog"
                 ? "bg-accent text-white border-fg"
                 : "bg-transparent text-muted-fg hover:text-fg border-transparent"
             }`}
           >
-            <Store className="w-3.5 h-3.5" />
+            <Store className="w-3 h-3 shrink-0" />
             <span>Katalog</span>
           </button>
           <button
             type="button"
             onClick={() => pos.setMobileTab("keranjang")}
-            className={`flex-1 py-1.5 text-xs font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer relative ${
+            className={`flex-1 py-1 px-1.5 text-[11px] font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
               pos.mobileTab === "keranjang"
                 ? "bg-accent text-white border-fg"
                 : "bg-transparent text-muted-fg hover:text-fg border-transparent"
             }`}
           >
-            <ShoppingCart className="w-3.5 h-3.5" />
+            <ShoppingCart className="w-3 h-3 shrink-0" />
             <span>Keranjang</span>
             {pos.cartTotalQty > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-red-500 text-white border border-fg ml-0.5">
+              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-red-500 text-white border border-fg">
                 {pos.cartTotalQty}
               </span>
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => pos.setMobileTab("riwayat")}
+            className={`flex-1 py-1 px-1.5 text-[11px] font-heading font-bold rounded-full border-2 flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+              pos.mobileTab === "riwayat"
+                ? "bg-accent text-white border-fg"
+                : "bg-transparent text-muted-fg hover:text-fg border-transparent"
+            }`}
+          >
+            <ReceiptText className="w-3 h-3 shrink-0" />
+            <span>Riwayat</span>
+          </button>
         </div>
 
-        <div className="flex gap-3 sm:gap-4 max-lg:flex-col min-w-0">
+        <div className="flex flex-col md:flex-row gap-3 sm:gap-4 min-w-0 items-stretch md:items-start">
               <PosProductCatalog
                 visible={pos.mobileTab === "katalog"}
                 products={pos.filteredProducts}
@@ -148,27 +161,40 @@ export function PosTerminal({
                 onAddToCart={(product, unit) => pos.addToCart(product, unit, 1, "manual")}
               />
 
-          <PosCartSidebar
-            visible={pos.mobileTab === "keranjang"}
-            mode={mode}
-            cart={pos.cart}
-            cartTotalQty={pos.cartTotalQty}
-            cartGrandTotal={pos.cartGrandTotal}
-            pendingCount={pos.pendingOrders.length}
-            customers={pos.customers}
-            selectedCustomerId={pos.selectedCustomerId}
-            selectedCustomer={pos.selectedCustomer}
-            processingCheckout={pos.processingCheckout}
-            onBackToCatalog={() => pos.setMobileTab("katalog")}
-            onOpenPendingList={() => pos.setIsPendingListModalOpen(true)}
-            onOpenClearCart={() => pos.setIsClearCartModalOpen(true)}
-            onOpenAddCustomer={() => pos.setIsAddCustomerModalOpen(true)}
-            onSelectCustomer={pos.setSelectedCustomerId}
-            onOpenPayDebt={pos.handleOpenPayDebt}
-            onUpdateCartQty={pos.updateCartQty}
-            onOpenHoldModal={pos.handleOpenHoldModal}
-            onOpenPayment={pos.handleOpenPayment}
-          />
+          <aside
+            className={`w-full min-w-0 md:w-[320px] lg:w-[360px] xl:w-[390px] shrink-0 flex-col gap-3 sm:gap-4 ${
+              mode === "owner" ? "max-md:pb-4" : ""
+            } ${pos.mobileTab === "katalog" ? "hidden md:flex" : "flex"}`}
+          >
+            <PosCartSidebar
+              visible={pos.mobileTab === "keranjang"}
+              cart={pos.cart}
+              cartTotalQty={pos.cartTotalQty}
+              cartGrandTotal={pos.cartGrandTotal}
+              pendingCount={pos.pendingOrders.length}
+              customers={pos.customers}
+              selectedCustomerId={pos.selectedCustomerId}
+              selectedCustomer={pos.selectedCustomer}
+              processingCheckout={pos.processingCheckout}
+              onBackToCatalog={() => pos.setMobileTab("katalog")}
+              onOpenPendingList={() => pos.setIsPendingListModalOpen(true)}
+              onOpenClearCart={() => pos.setIsClearCartModalOpen(true)}
+              onOpenAddCustomer={() => pos.setIsAddCustomerModalOpen(true)}
+              onSelectCustomer={pos.setSelectedCustomerId}
+              onOpenPayDebt={pos.handleOpenPayDebt}
+              onUpdateCartQty={pos.updateCartQty}
+              onOpenHoldModal={pos.handleOpenHoldModal}
+              onOpenPayment={pos.handleOpenPayment}
+            />
+
+            <PosRecentTransactionsCard
+              visible={pos.mobileTab === "riwayat"}
+              mode={mode}
+              refreshSignal={pos.txRefreshSignal}
+              onMutated={pos.fetchPosData}
+              onBackToCatalog={() => pos.setMobileTab("katalog")}
+            />
+          </aside>
         </div>
       </div>
 

@@ -165,7 +165,7 @@ export function DashboardKpiGrid({
               </div>
             </div>
           </div>
-          <Link href="/owner/shift-kasir">
+          <Link href="/owner/pengguna?tab=shift">
             <Button size="sm" variant="outline">
               Detail Shift <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Button>

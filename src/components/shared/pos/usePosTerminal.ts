@@ -34,7 +34,8 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   const [openShiftCashInput, setOpenShiftCashInput] = useState(200000);
 
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [mobileTab, setMobileTab] = useState<"katalog" | "keranjang">("katalog");
+  const [mobileTab, setMobileTab] = useState<"katalog" | "keranjang" | "riwayat">("katalog");
+  const [txRefreshSignal, setTxRefreshSignal] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("umum");
@@ -434,6 +435,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
       setIsPayDebtModalOpen(false);
       setIsReceiptModalOpen(true);
       toast.success(`Pembayaran bon ${selectedCustomer.nama} sebesar Rp${debtPayAmount.toLocaleString("id-ID")} berhasil dicatat! Sisa: Rp${remainingDebt.toLocaleString("id-ID")}`);
+      setTxRefreshSignal((v) => v + 1);
       fetchPosData();
     } catch (err: any) {
       toast.error(err?.message || "Gagal mencatat pembayaran kas bon");
@@ -486,6 +488,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
       setCart([]);
       setIsReceiptModalOpen(true);
       toast.success(`Transaksi ${receipt.id} berhasil disimpan!`);
+      setTxRefreshSignal((v) => v + 1);
       fetchPosData();
     } catch (err: any) {
       toast.error(err?.message || "Gagal memproses transaksi pembayaran");
@@ -568,7 +571,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
 
   return {
     cashierName, storeName, products, filteredProducts, categories, customers, activeShift,
-    loadingCatalog, processingCheckout, cart, cartSubtotal, cartTotalQty, cartGrandTotal,
+    loadingCatalog, processingCheckout, cart, cartSubtotal, cartTotalQty, cartGrandTotal, txRefreshSignal,
     mobileTab, setMobileTab, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery,
     selectedCustomerId, setSelectedCustomerId, selectedCustomer, pendingOrders, barcodeShortcuts,
     isShiftModalOpen, setIsShiftModalOpen, openShiftCashInput, setOpenShiftCashInput,

@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { ProductImage } from "@/components/shared/product-image";
 import type { Pelanggan } from "@/types/api";
-import type { CartItem, PosMode } from "./pos-types";
+import type { CartItem } from "./pos-types";
 import {
   Clock,
   HandCoins,
@@ -19,7 +19,6 @@ import {
 /** Sidebar kanan POS: pemilih pelanggan, item keranjang, tombol Tunda & Bayar */
 export function PosCartSidebar({
   visible,
-  mode,
   cart,
   cartTotalQty,
   cartGrandTotal,
@@ -39,7 +38,6 @@ export function PosCartSidebar({
   onOpenPayment,
 }: {
   visible: boolean;
-  mode: PosMode;
   cart: CartItem[];
   cartTotalQty: number;
   cartGrandTotal: number;
@@ -59,13 +57,9 @@ export function PosCartSidebar({
   onOpenPayment: () => void;
 }) {
   return (
-    <aside
-      className={`w-full min-w-0 lg:w-[380px] shrink-0 ${
-        mode === "owner" ? "max-lg:pb-6" : ""
-      } ${visible ? "block" : "hidden lg:block"}`}
-    >
-      <div className="bg-card border-2 border-fg rounded-lg p-3 sm:p-4 shadow-pop-soft sticky top-20">
-        <div className="lg:hidden flex items-center justify-between pb-2 mb-2 border-b border-border">
+    <div className={visible ? "block" : "hidden md:block"}>
+      <div className="bg-card border-2 border-fg rounded-lg p-3 sm:p-4 shadow-pop-soft">
+        <div className="md:hidden flex items-center justify-between pb-2 mb-2 border-b border-border">
           <button
             type="button"
             onClick={onBackToCatalog}
@@ -261,13 +255,13 @@ export function PosCartSidebar({
             <Button
               disabled={cart.length === 0 || processingCheckout}
               onClick={onOpenPayment}
-              className="flex-1 py-3 text-[14px] justify-center"
+              className="flex-1 py-3 text-xs sm:text-[13px] justify-center whitespace-nowrap"
             >
               {processingCheckout ? "Memproses..." : "Proses Pembayaran"}
             </Button>
           </div>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
