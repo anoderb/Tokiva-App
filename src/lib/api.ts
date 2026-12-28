@@ -128,6 +128,13 @@ export function resolveApiMediaUrl(url?: string | null): string | null {
     return url;
   }
   const baseUrl = resolveApiBaseUrl();
+  const supabaseStorageMatch = url.match(
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/(?:public|sign)\/(aset-aplikasi|ai-models)\/([^?#]+)/i
+  );
+  if (supabaseStorageMatch) {
+    const [, bucket, rawPath] = supabaseStorageMatch;
+    return `${baseUrl}/media/storage/${bucket}/${rawPath}`;
+  }
   if (url.startsWith('https://huggingface.co/datasets/')) {
     return `${baseUrl}/media/hf-proxy?url=${encodeURIComponent(url)}`;
   }
@@ -143,7 +150,8 @@ export function isProtectedApiMediaUrl(resolvedUrl: string): boolean {
   if (hasSignature) return false;
   return (
     resolvedUrl.includes('/api/media/research-plot') ||
-    resolvedUrl.includes('/api/media/hf-proxy')
+    resolvedUrl.includes('/api/media/hf-proxy') ||
+    resolvedUrl.includes('/api/media/storage/')
   );
 }
 

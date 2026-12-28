@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type * as TfType from "@tensorflow/tfjs";
 import { extractDualModelOutputs } from "@/lib/ai/hybrid-embedding";
+import { getStoredToken, isProtectedApiMediaUrl, resolveApiMediaUrl } from "@/lib/api";
 
 let cachedTfPromise: Promise<typeof TfType> | null = null;
 
@@ -64,16 +65,27 @@ export async function loadCachedTfGraphModel(
   cachePrefix = "tokiva-admin-model"
 ): Promise<TfType.GraphModel> {
   const tf = await loadTfjs();
-  const cacheKey = `indexeddb://${cachePrefix}-${hashModelUrl(modelUrl)}`;
+  const resolvedUrl = resolveApiMediaUrl(modelUrl) || modelUrl;
+  const cacheKey = `indexeddb://${cachePrefix}-${hashModelUrl(resolvedUrl)}`;
+  const isProtected = isProtectedApiMediaUrl(resolvedUrl);
+  const token = isProtected ? getStoredToken() : null;
+  const loadOptions = isProtected
+    ? {
+        requestInit: {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          credentials: "include" as RequestCredentials,
+        },
+      }
+    : undefined;
   try {
     return await tf.loadGraphModel(cacheKey);
   } catch {
     let loaded: TfType.GraphModel;
     try {
-      loaded = await tf.loadGraphModel(modelUrl);
+      loaded = await tf.loadGraphModel(resolvedUrl, loadOptions);
     } catch (graphErr) {
       try {
-        loaded = (await tf.loadLayersModel(modelUrl)) as unknown as TfType.GraphModel;
+        loaded = (await tf.loadLayersModel(resolvedUrl, loadOptions)) as unknown as TfType.GraphModel;
       } catch {
         throw graphErr;
       }

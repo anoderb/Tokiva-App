@@ -13,6 +13,7 @@ import { tokoService } from "@/lib/services/toko.service";
 import { authService } from "@/lib/services/auth.service";
 import { posService } from "@/lib/services/pos.service";
 import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
+import { ProductImage } from "@/components/shared/product-image";
 import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
 import {
   Store,
@@ -474,8 +475,7 @@ export default function PengaturanPage() {
 
                 {qrisFotoUrl && (
                   <div className="flex items-center gap-3 p-2.5 bg-card border-2 border-border rounded-lg">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <ProductImage
                       src={qrisFotoUrl}
                       alt="Preview QRIS"
                       className="w-16 h-16 object-contain border border-border rounded bg-white"

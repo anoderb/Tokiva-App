@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { getStoredToken, isProtectedApiMediaUrl, resolveApiMediaUrl } from "@/lib/api";
 import { aiService } from "@/lib/services/ai.service";
 import { playScannerBeep } from "@/lib/utils/audio";
 import {
@@ -195,11 +196,22 @@ export function useAiVisionScanner({
               tfModelRef.current = loadedModel;
 
               if (labelsRef.current.length === 0) {
-                const classUrl =
+                const rawClassUrl =
                   meta.class_json_url ||
                   (meta as any).path_label ||
                   modelUrl.replace(/model\.json(\?.*)?$/, "class.json$1");
-                const res = await fetch(classUrl);
+                const resolvedClassUrl = resolveApiMediaUrl(rawClassUrl) || rawClassUrl;
+                const isProtected = isProtectedApiMediaUrl(resolvedClassUrl);
+                const token = isProtected ? getStoredToken() : null;
+                const res = await fetch(
+                  resolvedClassUrl,
+                  isProtected
+                    ? {
+                        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                        credentials: "include",
+                      }
+                    : undefined
+                );
                 if (res.ok) labelsRef.current = parseClassLabels(await res.json());
               }
               if (isMounted && tfModelRef.current) setModelReady(true);
