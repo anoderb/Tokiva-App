@@ -132,7 +132,8 @@ export function AkunStafPanel() {
     try {
       await tokoService.updateKaryawan(editTarget.id, {
         nama_lengkap: form.nama_lengkap.trim(),
-        telepon: form.telepon.trim() || undefined,
+        email: form.email.trim(),
+        telepon: form.telepon.trim(),
         aktif: form.aktif,
       });
       toast.success("Data staf kasir berhasil diperbarui!");
@@ -348,6 +349,16 @@ export function AkunStafPanel() {
             />
           </div>
           <div>
+            <label className="font-bold block mb-1">Email Login Kasir *</label>
+            <input
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+              className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+            />
+          </div>
+          <div>
             <label className="font-bold block mb-1">Email Login *</label>
             <input
               type="email"
@@ -435,6 +446,16 @@ export function AkunStafPanel() {
               required
               value={form.nama_lengkap}
               onChange={(e) => setForm((p) => ({ ...p, nama_lengkap: e.target.value }))}
+              className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+            />
+          </div>
+          <div>
+            <label className="font-bold block mb-1">Email Login Kasir *</label>
+            <input
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
               className="w-full px-3 py-2 border-2 border-border rounded bg-card"
             />
           </div>

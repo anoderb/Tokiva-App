@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/modal";
 import { CameraPermissionOverlay } from "@/components/shared/camera-permission-overlay";
 import {
   acquireCameraStream,
@@ -26,6 +27,9 @@ import {
   Sparkles,
   Loader2,
   AlertTriangle,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 export interface DatasetPhotoItem {
@@ -174,6 +178,8 @@ export function DatasetPhotoStudio({
   const [acqMode, setAcqMode] = useState<DatasetAcqMode>("files");
   const [selectedSudut, setSelectedSudut] = useState<string>(defaultSudut);
   const [isExtractingVideo, setIsExtractingVideo] = useState<boolean>(false);
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   const [camStatus, setCamStatus] = useState<CameraStatus>("idle");
   const [camError, setCamError] = useState<string | null>(null);
@@ -302,8 +308,34 @@ export function DatasetPhotoStudio({
   useEffect(() => {
     if (!active) {
       setAcqMode("files");
+      setSelectedIndices([]);
+      setPreviewIndex(null);
     }
   }, [active]);
+
+  useEffect(() => {
+    setSelectedIndices((prev) => prev.filter((idx) => idx >= 0 && idx < items.length));
+    setPreviewIndex((prev) => {
+      if (prev === null) return null;
+      if (items.length === 0) return null;
+      return Math.min(prev, items.length - 1);
+    });
+  }, [items.length]);
+
+  useEffect(() => {
+    if (previewIndex === null) return;
+    const handleArrowNav = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPreviewIndex((prev) => (prev === null ? null : (prev - 1 + items.length) % items.length));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPreviewIndex((prev) => (prev === null ? null : (prev + 1) % items.length));
+      }
+    };
+    window.addEventListener("keydown", handleArrowNav);
+    return () => window.removeEventListener("keydown", handleArrowNav);
+  }, [previewIndex, items.length]);
 
   const snapCamPhoto = useCallback(() => {
     if (!camVideoRef.current) return;
@@ -429,15 +461,52 @@ export function DatasetPhotoStudio({
       onRemoveItem(index);
       return;
     }
-    onChangeItems((prev) => prev.filter((_, idx) => idx !== index));
+    const removed = items[index];
+    const next = items.filter((_, idx) => idx !== index);
+    onChangeItems(next);
+    if (allowCoverSelect && onSelectCover && coverBase64 === removed?.base64) {
+      onSelectCover(next[0]?.base64 || "");
+    }
+  };
+
+  const toggleSelectIndex = (index: number) => {
+    setSelectedIndices((prev) =>
+      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]
+    );
+  };
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedIndices(checked ? items.map((_, i) => i) : []);
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIndices.length === 0) return;
+    const indexSet = new Set(selectedIndices);
+    const removedCover =
+      allowCoverSelect &&
+      Boolean(coverBase64) &&
+      items.some((it, idx) => indexSet.has(idx) && it.base64 === coverBase64);
+    const next = items.filter((_, idx) => !indexSet.has(idx));
+    const deletedCount = selectedIndices.length;
+    onChangeItems(next);
+    setSelectedIndices([]);
+    if (removedCover && onSelectCover) {
+      onSelectCover(next[0]?.base64 || "");
+    }
+    toast.info(`${deletedCount} foto terpilih dihapus dari daftar.`);
   };
 
   const handleClear = () => {
+    setSelectedIndices([]);
+    setPreviewIndex(null);
     if (onClearAll) {
       onClearAll();
       return;
     }
     onChangeItems([]);
+    if (allowCoverSelect && onSelectCover && coverBase64) {
+      onSelectCover("");
+    }
   };
 
   return (
@@ -651,14 +720,33 @@ export function DatasetPhotoStudio({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {items.length > 0 && (
               <>
+                <label className="inline-flex items-center gap-1 text-[11px] font-bold text-fg cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIndices.length === items.length}
+                    onChange={(e) => toggleSelectAll(e.target.checked)}
+                    className="rounded border-fg accent-accent cursor-pointer"
+                  />
+                  <span>Pilih Semua</span>
+                </label>
+
+                {selectedIndices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelected}
+                    className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Hapus Terpilih ({selectedIndices.length})</span>
+                  </button>
+                )}
+
                 {allowCoverSelect && (
                   <span className="text-[10px] text-muted-fg hidden sm:inline">
-                    Klik bintang{" "}
-                    <Star className="w-3 h-3 inline text-amber-500 fill-amber-400" /> untuk jadikan
-                    Sampul
+                    Klik ★ untuk Sampul · Klik foto untuk Pratinjau
                   </span>
                 )}
                 <button
@@ -678,22 +766,45 @@ export function DatasetPhotoStudio({
           <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 border-2 border-border rounded-lg bg-card">
             {items.map((f, i) => {
               const isCover = allowCoverSelect && coverBase64 === f.base64;
+              const isSelected = selectedIndices.includes(i);
               return (
                 <div
                   key={i}
-                  className={`group relative aspect-square rounded-md overflow-hidden border-2 transition-all ${
-                    isCover ? "border-amber-500 ring-2 ring-amber-400" : "border-fg/40 hover:border-fg"
+                  onClick={() => setPreviewIndex(i)}
+                  className={`group relative aspect-square rounded-md overflow-hidden border-2 transition-all cursor-pointer ${
+                    isSelected
+                      ? "border-accent ring-2 ring-accent"
+                      : isCover
+                        ? "border-amber-500 ring-2 ring-amber-400"
+                        : "border-fg/40 hover:border-fg"
                   }`}
+                  title="Klik foto untuk memperbesar pratinjau"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={f.base64} alt={f.name || `Frame ${i + 1}`} className="w-full h-full object-cover" />
 
+                  <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                    <Maximize2 className="w-4 h-4 text-white drop-shadow" />
+                  </div>
+
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={() => toggleSelectIndex(i)}
+                    title="Tandai foto ini untuk dihapus"
+                    className="absolute top-1 left-1 w-3.5 h-3.5 rounded border-fg accent-accent cursor-pointer z-10 shadow"
+                  />
+
                   {allowCoverSelect && onSelectCover && (
                     <button
                       type="button"
-                      onClick={() => onSelectCover(f.base64)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectCover(f.base64);
+                      }}
                       title={isCover ? "Sampul Utama Katalog" : "Jadikan Sampul Utama"}
-                      className={`absolute top-1 left-1 p-0.5 rounded transition-all cursor-pointer ${
+                      className={`absolute top-1 left-6 p-0.5 rounded transition-all cursor-pointer z-10 ${
                         isCover
                           ? "bg-amber-400 text-black shadow"
                           : "bg-black/60 text-white hover:text-amber-400 opacity-80 group-hover:opacity-100"
@@ -705,9 +816,12 @@ export function DatasetPhotoStudio({
 
                   <button
                     type="button"
-                    onClick={() => handleRemove(i)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(i);
+                    }}
                     title="Hapus citra ini"
-                    className="absolute top-1 right-1 p-0.5 rounded bg-red-600 text-white hover:bg-red-700 opacity-80 group-hover:opacity-100 transition-all cursor-pointer"
+                    className="absolute top-1 right-1 p-0.5 rounded bg-red-600 text-white hover:bg-red-700 opacity-80 group-hover:opacity-100 transition-all cursor-pointer z-10"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -729,6 +843,109 @@ export function DatasetPhotoStudio({
           </div>
         ) : null}
       </div>
+
+      {/* Modal Pratinjau Foto Dataset */}
+      {(() => {
+        const previewItem =
+          previewIndex !== null && previewIndex >= 0 && previewIndex < items.length
+            ? items[previewIndex]
+            : null;
+        if (previewIndex === null || !previewItem) return null;
+        const isPreviewSelected = selectedIndices.includes(previewIndex);
+        const isPreviewCover = allowCoverSelect && coverBase64 === previewItem.base64;
+
+        return (
+          <Modal
+            open
+            onClose={() => setPreviewIndex(null)}
+            title={`Pratinjau Foto (${previewIndex + 1} / ${items.length})`}
+            className="max-w-2xl"
+          >
+            <div className="space-y-3 text-xs">
+              <div className="relative rounded-lg border-2 border-fg bg-slate-950 overflow-hidden flex items-center justify-center min-h-[260px] max-h-[60vh]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewItem.base64}
+                  alt={previewItem.name || `Frame ${previewIndex + 1}`}
+                  className="max-h-[58vh] w-full object-contain"
+                />
+                {items.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewIndex((previewIndex - 1 + items.length) % items.length)
+                      }
+                      className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full border-2 border-fg bg-card/90 text-fg flex items-center justify-center shadow cursor-pointer hover:bg-card"
+                      title="Foto Sebelumnya"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIndex((previewIndex + 1) % items.length)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full border-2 border-fg bg-card/90 text-fg flex items-center justify-center shadow cursor-pointer hover:bg-card"
+                      title="Foto Berikutnya"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-border bg-muted/40">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <Badge variant="blue" className="text-[10px]">
+                    Sudut: {previewItem.sudut}
+                  </Badge>
+                  {isPreviewCover && (
+                    <Badge variant="yellow" className="text-[10px]">
+                      ★ Sampul Utama
+                    </Badge>
+                  )}
+                  <span className="font-mono text-[11px] text-muted-fg truncate max-w-[240px]">
+                    {previewItem.name}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-card font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPreviewSelected}
+                      onChange={() => toggleSelectIndex(previewIndex)}
+                      className="rounded border-fg accent-accent cursor-pointer"
+                    />
+                    <span>Tandai Hapus</span>
+                  </label>
+
+                  {allowCoverSelect && onSelectCover && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={isPreviewCover ? "primary" : "outline"}
+                      icon={Star}
+                      onClick={() => onSelectCover(previewItem.base64)}
+                    >
+                      {isPreviewCover ? "Sampul Aktif" : "Jadikan Sampul"}
+                    </Button>
+                  )}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    icon={Trash2}
+                    onClick={() => handleRemove(previewIndex)}
+                  >
+                    Hapus Foto
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

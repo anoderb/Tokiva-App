@@ -9,6 +9,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { authService } from "@/lib/services/auth.service";
 import { posService } from "@/lib/services/pos.service";
 import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
+import { ChangeEmailForm } from "@/components/shared/change-email-form";
 import type { Toko } from "@/types/api";
 import {
   User,
@@ -64,7 +65,7 @@ export default function KasirPengaturanPage() {
     try {
       await authService.updateProfil({
         nama_lengkap: namaLengkap.trim(),
-        telepon: telepon.trim() || undefined,
+        telepon: telepon.trim(),
       });
       await refreshSession();
       toast.success("Profil kasir berhasil diperbarui!");
@@ -136,12 +137,15 @@ export default function KasirPengaturanPage() {
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="font-bold block mb-1">Email Akun (Tetap)</label>
+              <label className="font-bold block mb-1">Email Akun Saat Ini</label>
               <input
                 disabled
                 value={user?.email || ""}
                 className="w-full px-3 py-2 border-2 border-border rounded bg-muted text-muted-fg font-mono"
               />
+              <span className="text-[11px] text-muted-fg mt-1 block">
+                Bisa diubah melalui form Ganti Email Akun pada bagian Keamanan di bawah.
+              </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -209,12 +213,20 @@ export default function KasirPengaturanPage() {
           </div>
         </div>
 
-        {/* BAGIAN 3: KEAMANAN & SANDI */}
-        <form
-          id="keamanan"
-          onSubmit={handleSavePassword}
-          className="scroll-mt-24 bg-card border-2 border-fg rounded-xl p-5 shadow-pop-soft space-y-4 text-xs"
-        >
+        {/* BAGIAN 3: KEAMANAN, EMAIL & SANDI */}
+        <div id="keamanan" className="scroll-mt-24 space-y-5">
+          <div className="bg-card border-2 border-fg rounded-xl p-5 shadow-pop-soft space-y-4">
+            <div className="flex items-center gap-2 border-b border-border pb-3">
+              <ShieldCheck className="w-4 h-4 text-accent" />
+              <h2 className="font-heading font-bold text-base">Ganti Email Akun Kasir</h2>
+            </div>
+            <ChangeEmailForm currentEmail={user?.email} onSuccess={refreshSession} />
+          </div>
+
+          <form
+            onSubmit={handleSavePassword}
+            className="bg-card border-2 border-fg rounded-xl p-5 shadow-pop-soft space-y-4 text-xs"
+          >
           <div className="flex items-center gap-2 border-b border-border pb-3">
             <Lock className="w-4 h-4 text-accent" />
             <h2 className="font-heading font-bold text-base">Ganti Kata Sandi Akun</h2>
@@ -261,7 +273,8 @@ export default function KasirPengaturanPage() {
               {savingPassword ? "Menyimpan..." : "Perbarui Kata Sandi"}
             </Button>
           </div>
-        </form>
+          </form>
+        </div>
       </main>
     </div>
   );

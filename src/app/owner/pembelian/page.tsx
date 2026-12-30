@@ -232,6 +232,7 @@ export default function PembelianPage() {
         submitting={vm.submitting}
         onOpenSupplierModal={() => vm.setSupplierModal(true)}
         onOpenScannerModal={() => vm.setScannerOpen(true)}
+        onOpenQuickProductModal={(rowIdx) => vm.handleOpenQuickProduct(rowIdx)}
         onAddNewItemRow={() => vm.handleAddNewItemRow()}
         onSubmit={vm.handleSaveKulakan}
       />

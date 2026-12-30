@@ -10,8 +10,7 @@ export function ThemeToggle({ className = "", compact = false }: { className?: s
   useEffect(() => {
     setMounted(true);
     const stored = localStorage.getItem("tokiva-theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const shouldBeDark = stored === "dark" || (!stored && prefersDark);
+    const shouldBeDark = stored === "dark";
 
     if (shouldBeDark) {
       document.documentElement.classList.add("dark");

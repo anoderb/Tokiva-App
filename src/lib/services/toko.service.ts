@@ -83,6 +83,7 @@ export const tokoService = {
     id: string,
     payload: {
       nama_lengkap?: string;
+      email?: string;
       telepon?: string;
       aktif?: boolean;
     }

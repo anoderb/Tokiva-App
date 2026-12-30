@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { formatRupiah } from "@/lib/format";
 import type { Pemasok, Produk } from "@/types/api";
 import type { KulakanRowItem } from "./pembelian-types";
-import { Package, Plus, Save, Scan, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { Package, PackagePlus, Plus, Save, Scan, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 
 interface PembelianCreateModalProps {
   open: boolean;
@@ -29,6 +29,7 @@ interface PembelianCreateModalProps {
   submitting: boolean;
   onOpenSupplierModal: () => void;
   onOpenScannerModal: () => void;
+  onOpenQuickProductModal: (rowIdx?: number) => void;
   onAddNewItemRow: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -55,6 +56,7 @@ export function PembelianCreateModal({
   submitting,
   onOpenSupplierModal,
   onOpenScannerModal,
+  onOpenQuickProductModal,
   onAddNewItemRow,
   onSubmit,
 }: PembelianCreateModalProps) {
@@ -124,9 +126,12 @@ export function PembelianCreateModal({
               <Package className="w-4 h-4 text-accent" />
               <span className="font-heading font-black text-xs uppercase tracking-wide">Daftar Barang yang Dibeli</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" variant="outline" icon={Scan} onClick={onOpenScannerModal} className="border-2 border-fg font-bold shadow-pop-soft">
                 Scan Barcode Kemasan
+              </Button>
+              <Button type="button" size="sm" variant="outline" icon={PackagePlus} onClick={() => onOpenQuickProductModal()}>
+                Produk Baru
               </Button>
               <Button type="button" size="sm" variant="outline" icon={Plus} onClick={onAddNewItemRow}>
                 Tambah Baris
@@ -136,7 +141,7 @@ export function PembelianCreateModal({
 
           {items.length === 0 ? (
             <div className="p-8 text-center border-2 border-dashed border-border rounded-lg text-muted-fg">
-              Belum ada barang di faktur ini. Klik &ldquo;Tambah Baris&rdquo; atau &ldquo;Scan Barcode Kemasan&rdquo;.
+              Belum ada barang di faktur ini. Klik &ldquo;Tambah Baris&rdquo;, &ldquo;Produk Baru&rdquo;, atau &ldquo;Scan Barcode Kemasan&rdquo;.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -158,7 +163,17 @@ export function PembelianCreateModal({
                   <div key={row.id} className="p-3 rounded-lg border-2 border-border bg-card shadow-pop-soft space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                       <div className="sm:col-span-4">
-                        <label className="font-bold block mb-1">Pilih Produk Toko *</label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-bold">Pilih Produk Toko *</label>
+                          <button
+                            type="button"
+                            onClick={() => onOpenQuickProductModal(idx)}
+                            className="text-accent hover:underline font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer"
+                            title="Tambah produk baru ke katalog toko dan langsung masukkan ke baris ini"
+                          >
+                            <PackagePlus className="w-3 h-3" /> Produk Baru
+                          </button>
+                        </div>
                         <select
                           value={row.produk_id}
                           onChange={(e) => {

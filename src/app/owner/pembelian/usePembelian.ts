@@ -49,6 +49,7 @@ export function usePembelian() {
   });
 
   const [quickAddModal, setQuickAddModal] = useState(false);
+  const [quickAddTargetRowIdx, setQuickAddTargetRowIdx] = useState<number | null>(null);
   const [quickAddForm, setQuickAddForm] = useState<QuickProductFormState>({
     nama: "", barcode: "", kategori_id: "", satuan_dasar: "pcs", harga_jual: 0, harga_modal: 0, stok_min: 5,
   });
@@ -263,26 +264,66 @@ export function usePembelian() {
     ]);
   };
 
+  const upsertProductRow = (
+    prod: Produk,
+    opts?: { targetRowIdx?: number | null; nama_satuan?: string; isi_konversi?: number; harga_beli_satuan?: number }
+  ) => {
+    const nextRowData = {
+      produk_id: prod.id,
+      nama_satuan: opts?.nama_satuan || prod.satuan_dasar || "pcs",
+      isi_konversi: opts?.isi_konversi ?? 1,
+      harga_beli_satuan: opts?.harga_beli_satuan ?? Number(prod.harga_modal || 0),
+    };
+
+    setItems((prev) => {
+      const explicitIdx = opts?.targetRowIdx;
+      if (typeof explicitIdx === "number" && explicitIdx >= 0 && explicitIdx < prev.length) {
+        return prev.map((it, i) => (i === explicitIdx ? { ...it, ...nextRowData } : it));
+      }
+      const emptyIdx = prev.findIndex((it) => !it.produk_id);
+      if (emptyIdx >= 0) {
+        return prev.map((it, i) => (i === emptyIdx ? { ...it, ...nextRowData } : it));
+      }
+      return [
+        ...prev,
+        {
+          id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          jumlah: 1,
+          ...nextRowData,
+        },
+      ];
+    });
+  };
+
+  const handleOpenQuickProduct = (targetRowIdx?: number) => {
+    setQuickAddTargetRowIdx(typeof targetRowIdx === "number" ? targetRowIdx : null);
+    setQuickAddForm({
+      nama: "",
+      barcode: "",
+      kategori_id: categories[0]?.id || "",
+      satuan_dasar: "pcs",
+      harga_jual: 0,
+      harga_modal: 0,
+      stok_min: 5,
+    });
+    setQuickAddModal(true);
+  };
+
   const handleBarcodeScannedInKulakan = async (scannedCode: string) => {
     const code = scannedCode.trim();
     if (!code) return;
     const existing = products.find((p) => p.barcode === code || (p.satuan_tambahan || p.produk_satuan || []).some((s) => s.barcode === code));
     if (existing) {
       const matchedUnit = (existing.satuan_tambahan || existing.produk_satuan || []).find((s) => s.barcode === code);
-      setItems((prev) => [
-        ...prev,
-        {
-          id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          produk_id: existing.id,
-          nama_satuan: matchedUnit ? matchedUnit.nama_satuan : existing.satuan_dasar,
-          isi_konversi: matchedUnit ? Number(matchedUnit.isi_konversi || 1) : 1,
-          jumlah: 1,
-          harga_beli_satuan: matchedUnit ? Number(existing.harga_modal || 0) * Number(matchedUnit.isi_konversi || 1) : Number(existing.harga_modal || 0),
-        },
-      ]);
+      upsertProductRow(existing, {
+        nama_satuan: matchedUnit ? matchedUnit.nama_satuan : existing.satuan_dasar,
+        isi_konversi: matchedUnit ? Number(matchedUnit.isi_konversi || 1) : 1,
+        harga_beli_satuan: matchedUnit ? Number(existing.harga_modal || 0) * Number(matchedUnit.isi_konversi || 1) : Number(existing.harga_modal || 0),
+      });
       toast.success(`Produk "${existing.nama}" berhasil ditambahkan ke faktur!`);
       return;
     }
+    setQuickAddTargetRowIdx(null);
     try {
       const master = await produkService.getProdukMasterByBarcode(code);
       if (master) {
@@ -323,8 +364,9 @@ export function usePembelian() {
         aktif: true,
       });
       setProducts((prev) => [created, ...prev]);
-      handleAddNewItemRow(created.id);
+      upsertProductRow(created, { targetRowIdx: quickAddTargetRowIdx });
       toast.success(`Produk "${created.nama}" berhasil dibuat & dimasukkan ke daftar kulakan!`);
+      setQuickAddTargetRowIdx(null);
       setQuickAddModal(false);
     } catch (err: any) {
       toast.error(err?.message || "Gagal membuat produk baru");
@@ -404,6 +446,6 @@ export function usePembelian() {
     returAlasan, setReturAlasan, returTgl, setReturTgl, submittingRetur,
     loadData, loadReturData, handleViewDetail, handleOpenPayDebt, handleSubmitPayDebt,
     handleOpenReturModal, handleSubmitRetur, handleOpenAdd, handleAddNewItemRow,
-    handleBarcodeScannedInKulakan, handleSaveQuickProduct, handleSaveKulakan, handleCreateSupplier, toast,
+    handleOpenQuickProduct, handleBarcodeScannedInKulakan, handleSaveQuickProduct, handleSaveKulakan, handleCreateSupplier, toast,
   };
 }

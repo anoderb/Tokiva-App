@@ -193,7 +193,9 @@ export function useOwnerProduk() {
 
   const handleSetCoverPhoto = (base64: string) => {
     setFormData((p) => ({ ...p, foto_url: base64 }));
-    toast.success("Foto dipilih sebagai sampul katalog utama!");
+    if (base64) {
+      toast.success("Foto dipilih sebagai sampul katalog utama!");
+    }
   };
 
   const handleDeleteCoverPhoto = () => {
@@ -202,7 +204,12 @@ export function useOwnerProduk() {
   };
 
   const handleClearAllDataset = () => {
-    setDatasetFiles([]);
+    setDatasetFiles((prev) => {
+      if (formData.foto_url && prev.some((it) => it.base64 === formData.foto_url)) {
+        setFormData((p) => ({ ...p, foto_url: "" }));
+      }
+      return [];
+    });
     toast.info("Semua frame citra dataset dibersihkan.");
   };
 

@@ -106,6 +106,15 @@ export const authService = {
     return data;
   },
 
+  async updateEmail(payload: {
+    email_baru: string;
+    password_konfirmasi: string;
+  }): Promise<{ user: Pengguna; toko: Toko | null }> {
+    const data = await api.put<{ user: Pengguna; toko: Toko | null }>('/auth/email', payload);
+    setCachedSession(data);
+    return data;
+  },
+
   async updatePassword(payload: {
     password_lama: string;
     password_baru: string;

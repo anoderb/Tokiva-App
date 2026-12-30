@@ -19,6 +19,7 @@ import { authService } from "@/lib/services/auth.service";
 import { adminService, type DashboardAdminData } from "@/lib/services/admin.service";
 import { aiService } from "@/lib/services/ai.service";
 import { formatNumber, getInitials } from "@/lib/format";
+import { ChangeEmailForm } from "@/components/shared/change-email-form";
 import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
 
 const ADMIN_SECTIONS = [
@@ -87,7 +88,7 @@ export default function AdminPengaturanPage() {
     try {
       await authService.updateProfil({
         nama_lengkap: profilForm.nama.trim(),
-        telepon: profilForm.telepon.trim() || undefined,
+        telepon: profilForm.telepon.trim(),
       });
       await refreshSession();
       toast.success("Profil Superadmin berhasil diperbarui.");
@@ -184,13 +185,16 @@ export default function AdminPengaturanPage() {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Email Login (Read-Only)</label>
+                <label className="block font-semibold mb-1">Email Login Aktif</label>
                 <input
                   type="email"
                   value={user?.email || ""}
                   disabled
                   className="w-full p-2 rounded-md border-2 border-border bg-muted text-muted-fg"
                 />
+                <span className="text-[11px] text-muted-fg mt-1 block">
+                  Ingin ganti email? Gunakan panel Ubah Email Login di bagian Keamanan di bawah.
+                </span>
               </div>
               <div>
                 <label className="block font-semibold mb-1">Nomor Telepon</label>
@@ -218,7 +222,20 @@ export default function AdminPengaturanPage() {
         </div>
 
         {/* BAGIAN 2: KEAMANAN */}
-        <div id="keamanan" className="scroll-mt-24">
+        <div id="keamanan" className="scroll-mt-24 space-y-5">
+          <SectionCard
+            title="Ubah Email Login Superadmin"
+            desc="Ganti alamat email untuk masuk ke panel Administrator dengan verifikasi kata sandi saat ini."
+          >
+            <div className="mt-2">
+              <ChangeEmailForm
+                currentEmail={user?.email}
+                variant="admin"
+                onSuccess={refreshSession}
+              />
+            </div>
+          </SectionCard>
+
           <SectionCard
             title="Perbarui Kata Sandi Superadmin"
             desc="Verifikasi kata sandi saat ini terlebih dahulu sebelum mengganti ke kata sandi baru."

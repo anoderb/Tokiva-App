@@ -13,6 +13,7 @@ import { tokoService } from "@/lib/services/toko.service";
 import { authService } from "@/lib/services/auth.service";
 import { posService } from "@/lib/services/pos.service";
 import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
+import { ChangeEmailForm } from "@/components/shared/change-email-form";
 import { ProductImage } from "@/components/shared/product-image";
 import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
 import {
@@ -42,18 +43,18 @@ import {
   Check,
 } from "lucide-react";
 
-type SavingSection = "info" | "struk" | "qris" | "keamanan" | null;
+type SavingSection = "info" | "struk" | "qris" | "akun" | "keamanan" | null;
 
 const OWNER_SECTIONS = [
   { id: "info", label: "Informasi Toko", icon: Store },
   { id: "struk", label: "Struk Thermal", icon: ReceiptText },
   { id: "qris", label: "Pembayaran QRIS", icon: QrCode },
-  { id: "keamanan", label: "Keamanan Akun", icon: Shield },
+  { id: "keamanan", label: "Akun & Keamanan", icon: Shield },
 ] as const;
 
 export default function PengaturanPage() {
   const { toast } = useToast();
-  const { refreshSession } = useAuth();
+  const { user, refreshSession } = useAuth();
 
   const [savingSection, setSavingSection] = useState<SavingSection>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -85,11 +86,25 @@ export default function PengaturanPage() {
   const [simulasiQrData, setSimulasiQrData] = useState<any>(null);
   const [loadingSimulasi, setLoadingSimulasi] = useState(false);
 
+  const [accountForm, setAccountForm] = useState({
+    nama_lengkap: "",
+    telepon: "",
+  });
+
   const [pwForm, setPwForm] = useState({
     password_lama: "",
     password_baru: "",
     konfirmasi: "",
   });
+
+  useEffect(() => {
+    if (user) {
+      setAccountForm({
+        nama_lengkap: user.nama_lengkap || "",
+        telepon: user.telepon || "",
+      });
+    }
+  }, [user]);
 
   const loadData = useCallback(() => {
     tokoService
@@ -300,6 +315,27 @@ export default function PengaturanPage() {
       toast.error(err?.message || "Gagal menguji konversi QRIS dinamis. Pastikan QRIS statis sudah disimpan.");
     } finally {
       setLoadingSimulasi(false);
+    }
+  };
+
+  const handleSaveAccountProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accountForm.nama_lengkap.trim()) {
+      toast.error("Nama lengkap akun Owner wajib diisi");
+      return;
+    }
+    setSavingSection("akun");
+    try {
+      await authService.updateProfil({
+        nama_lengkap: accountForm.nama_lengkap.trim(),
+        telepon: accountForm.telepon.trim(),
+      });
+      await refreshSession();
+      toast.success("Profil pribadi akun Owner berhasil diperbarui!");
+    } catch (err: any) {
+      toast.error(err?.message || "Gagal memperbarui profil akun Owner");
+    } finally {
+      setSavingSection(null);
     }
   };
 
@@ -770,8 +806,52 @@ export default function PengaturanPage() {
           </SectionCard>
         </div>
 
-        {/* BAGIAN 4: KEAMANAN AKUN */}
-        <div id="keamanan" className="scroll-mt-24">
+        {/* BAGIAN 4: AKUN OWNER & KEAMANAN */}
+        <div id="keamanan" className="scroll-mt-24 space-y-5">
+          <SectionCard
+            title="Profil Pribadi Akun Owner"
+            desc="Kelola nama tampilan akun Owner serta nomor HP pribadi Owner (terpisah dari nomor telepon toko)."
+          >
+            <form onSubmit={handleSaveAccountProfile} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">Nama Lengkap Akun Owner *</label>
+                  <input
+                    required
+                    value={accountForm.nama_lengkap}
+                    onChange={(e) =>
+                      setAccountForm((p) => ({ ...p, nama_lengkap: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">Nomor HP / Telepon Pribadi</label>
+                  <input
+                    value={accountForm.telepon}
+                    onChange={(e) =>
+                      setAccountForm((p) => ({ ...p, telepon: e.target.value }))
+                    }
+                    placeholder="08xxxxxxxxxx"
+                    className="w-full px-3 py-2 border-2 border-border rounded bg-card"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end pt-2 border-t border-border">
+                <Button type="submit" icon={Save} disabled={savingSection === "akun"}>
+                  {savingSection === "akun" ? "Menyimpan..." : "Simpan Profil Akun"}
+                </Button>
+              </div>
+            </form>
+          </SectionCard>
+
+          <SectionCard
+            title="Ubah Email Login Owner"
+            desc="Ganti alamat email untuk masuk sebagai Owner dengan verifikasi kata sandi saat ini."
+          >
+            <ChangeEmailForm currentEmail={user?.email} onSuccess={refreshSession} />
+          </SectionCard>
+
           <SectionCard title="Ubah Kata Sandi Akun Owner">
             <form onSubmit={handleSavePassword} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
