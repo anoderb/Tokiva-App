@@ -730,8 +730,8 @@ export default function PengaturanPage() {
                     />
                     <div className="min-w-0 flex-1">
                       <span className="font-bold text-xs text-fg block">Foto QRIS Terpilih</span>
-                      <span className="text-[10px] text-muted-fg font-mono truncate block">
-                        {qrisFotoUrl}
+                      <span className="text-[11px] text-muted-fg block">
+                        Gambar QRIS statis tersimpan aman di penyimpanan terenkripsi.
                       </span>
                     </div>
                   </div>

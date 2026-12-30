@@ -129,7 +129,7 @@ export function resolveApiMediaUrl(url?: string | null): string | null {
   }
   const baseUrl = resolveApiBaseUrl();
   const supabaseStorageMatch = url.match(
-    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/(?:public|sign)\/(aset-aplikasi|ai-models)\/([^?#]+)/i
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/(?:public|sign)\/(aset-aplikasi|ai-models|dataset-raw-temp)\/([^?#]+)/i
   );
   if (supabaseStorageMatch) {
     const [, bucket, rawPath] = supabaseStorageMatch;

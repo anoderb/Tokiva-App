@@ -290,7 +290,7 @@ export function TabRingkasan({
               </div>
 
               <div className="text-[11px] text-muted-fg font-mono truncate">
-                Storage: {activeModel.model_json_url}
+                Penyimpanan: Artefak TFJS Terlindungi ({activeModel.versi})
               </div>
             </div>
           ) : (

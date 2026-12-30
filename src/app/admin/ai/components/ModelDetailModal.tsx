@@ -138,9 +138,9 @@ export function ModelDetailModal({ model, open, onClose }: ModelDetailModalProps
               <span className="font-semibold">{summary.num_test_images || 720} foto</span>
             </div>
             <div className="sm:col-span-2">
-              <span className="text-muted-fg block">Storage Shard Path:</span>
-              <span className="font-mono text-[10px] truncate block text-muted-fg" title={model.model_json_url}>
-                {model.model_json_url || "—"}
+              <span className="text-muted-fg block">Penyimpanan Artefak Model:</span>
+              <span className="font-mono text-[10px] truncate block text-muted-fg">
+                {model.model_json_url ? `Artefak TFJS Terlindungi (${model.versi})` : "—"}
               </span>
             </div>
           </div>

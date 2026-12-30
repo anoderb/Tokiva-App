@@ -316,7 +316,7 @@ export function TabModelSandboxDeploy({
                         <td className="py-2.5 px-3">
                           <span className="font-semibold block whitespace-nowrap">{m.nama_model || m.arsitektur}</span>
                           <span className="text-[10px] text-muted-fg font-mono block truncate max-w-[200px]">
-                            {m.model_json_url}
+                            {m.model_json_url ? "Artefak Cloud Terlindungi" : "—"}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center font-bold whitespace-nowrap">

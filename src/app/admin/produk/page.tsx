@@ -604,13 +604,30 @@ export default function AdminProdukGlobalPage() {
                 size="md"
               />
               <div className="flex-1 space-y-1.5">
-                <input
-                  type="text"
-                  value={formData.foto_url}
-                  onChange={(e) => setFormData({ ...formData, foto_url: e.target.value })}
-                  placeholder="URL gambar atau unggah file..."
-                  className="w-full p-2 rounded-md border-2 border-fg bg-card text-xs"
-                />
+                {formData.foto_url &&
+                (formData.foto_url.startsWith("/api/media/") ||
+                  /supabase\.co/i.test(formData.foto_url)) ? (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border-2 border-fg bg-muted/50 text-xs">
+                    <span className="font-semibold text-fg">
+                      Foto produk tersimpan aman di penyimpanan cloud
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, foto_url: "" })}
+                      className="text-red-600 hover:underline font-bold text-[11px] cursor-pointer shrink-0"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                ) : (
+                  <input
+                    type="text"
+                    value={formData.foto_url}
+                    onChange={(e) => setFormData({ ...formData, foto_url: e.target.value })}
+                    placeholder="Unggah foto atau tempel URL gambar eksternal..."
+                    className="w-full p-2 rounded-md border-2 border-fg bg-card text-xs"
+                  />
+                )}
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border-2 border-fg bg-muted hover:bg-card cursor-pointer font-semibold text-xs">
                   <Upload className="w-3.5 h-3.5" />
                   <span>{uploadingPhoto ? "Mengunggah..." : "Unggah Foto"}</span>
