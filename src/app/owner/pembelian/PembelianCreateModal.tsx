@@ -129,14 +129,14 @@ export function PembelianCreateModal({
                 Scan Barcode Kemasan
               </Button>
               <Button type="button" size="sm" variant="outline" icon={Plus} onClick={onAddNewItemRow}>
-                + Tambah Baris
+                Tambah Baris
               </Button>
             </div>
           </div>
 
           {items.length === 0 ? (
             <div className="p-8 text-center border-2 border-dashed border-border rounded-lg text-muted-fg">
-              Belum ada barang di faktur ini. Klik &ldquo;+ Tambah Baris&rdquo; atau &ldquo;Scan Barcode Kemasan&rdquo;.
+              Belum ada barang di faktur ini. Klik &ldquo;Tambah Baris&rdquo; atau &ldquo;Scan Barcode Kemasan&rdquo;.
             </div>
           ) : (
             <div className="space-y-2.5">

@@ -273,6 +273,7 @@ function AdminAIManagementContent() {
             <TabModelSandboxDeploy
               models={models}
               activeModel={activeModel}
+              kelasList={kelasList}
               onRefresh={loadAllData}
             />
           )}

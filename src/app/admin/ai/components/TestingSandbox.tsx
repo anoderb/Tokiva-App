@@ -23,6 +23,7 @@ import {
 import { useTfjsModel, type InferenceOutput } from "../hooks/useTfjsModel";
 import { aiService } from "@/lib/services/ai.service";
 import { matchEmbeddingPrototypes, type HybridEmbeddingCandidate } from "@/lib/ai/hybrid-embedding";
+import { resolveAiClassDisplayName } from "@/components/shared/ai-vision/ai-vision-matcher";
 import { playScannerBeep } from "@/lib/utils/audio";
 import { CameraPermissionOverlay } from "@/components/shared/camera-permission-overlay";
 import {
@@ -36,10 +37,11 @@ import {
   resetCameraConsent,
   type CameraStatus,
 } from "@/lib/utils/camera";
-import type { AIKelasEmbedding, AIModel } from "@/types/api";
+import type { AIKelas, AIKelasEmbedding, AIModel } from "@/types/api";
 
 interface TestingSandboxProps {
   model: AIModel | null;
+  kelasList?: AIKelas[];
   threshold?: number;
   embeddingMinSimilarity?: number;
 }
@@ -48,6 +50,7 @@ const COOLDOWN_SANDBOX_MS = 1800;
 
   export function TestingSandbox({
     model,
+    kelasList = [],
     threshold = 0.75,
     embeddingMinSimilarity = 78,
   }: TestingSandboxProps) {
@@ -65,8 +68,24 @@ const COOLDOWN_SANDBOX_MS = 1800;
     const [storeEmbeddings, setStoreEmbeddings] = useState<AIKelasEmbedding[]>([]);
     const [selectedTokoId, setSelectedTokoId] = useState<string>("all");
     const [embeddingMatches, setEmbeddingMatches] = useState<HybridEmbeddingCandidate[]>([]);
+    const [localKelasList, setLocalKelasList] = useState<AIKelas[]>([]);
     const storeEmbeddingsRef = useRef<AIKelasEmbedding[]>([]);
     const selectedTokoIdRef = useRef<string>("all");
+    const effectiveKelasList = kelasList.length > 0 ? kelasList : localKelasList;
+
+    useEffect(() => {
+      if (kelasList.length > 0) return;
+      let cancelled = false;
+      aiService
+        .getKelasList(undefined, "admin")
+        .then((rows) => {
+          if (!cancelled && Array.isArray(rows)) setLocalKelasList(rows);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }, [kelasList.length]);
 
     useEffect(() => {
       storeEmbeddingsRef.current = storeEmbeddings;
@@ -121,9 +140,13 @@ const COOLDOWN_SANDBOX_MS = 1800;
         model?.class_json_url ||
         (model as any)?.path_label ||
         (model as any)?.labels_url;
+      const fallbackLabels =
+        model?.labels && model.labels.length > 0
+          ? model.labels
+          : (model as any)?.daftar_kelas;
 
       if (targetModelUrl) {
-        loadModel(targetModelUrl, targetClassUrl);
+        loadModel(targetModelUrl, targetClassUrl, fallbackLabels);
       }
     }, [model, loadModel]);
 
@@ -602,8 +625,8 @@ const COOLDOWN_SANDBOX_MS = 1800;
                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${inferenceResult.isDetected ? "bg-emerald-400 animate-ping" : "bg-amber-400"
                         }`}
                     />
-                    <span className="font-bold truncate font-mono uppercase">
-                      {inferenceResult.topLabel}
+                    <span className="font-bold truncate">
+                      {resolveAiClassDisplayName(inferenceResult.topLabel, effectiveKelasList)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -685,10 +708,10 @@ const COOLDOWN_SANDBOX_MS = 1800;
                       <div key={idx} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
                           <span
-                            className={`font-semibold truncate max-w-[180px] font-mono ${isTop ? "font-bold text-fg" : "text-muted-fg"
+                            className={`font-semibold truncate max-w-[180px] ${isTop ? "font-bold text-fg" : "text-muted-fg"
                               }`}
                           >
-                            {idx + 1}. {pred.label}
+                            {idx + 1}. {resolveAiClassDisplayName(pred.label, effectiveKelasList)}
                           </span>
                           <span className="font-mono font-bold text-xs">{pct}%</span>
                         </div>
@@ -754,7 +777,10 @@ const COOLDOWN_SANDBOX_MS = 1800;
                           className="p-2 rounded border border-admin/40 bg-admin/5 flex items-center justify-between gap-2 text-[11px]"
                         >
                           <div className="min-w-0">
-                            <span className="font-bold block truncate text-fg">{m.classLabel}</span>
+                            <span className="font-bold block truncate text-fg">
+                              {m.embeddingRecord.produk?.nama ||
+                                resolveAiClassDisplayName(m.classLabel, effectiveKelasList)}
+                            </span>
                             <span className="text-[10px] text-muted-fg block truncate">
                               Toko: {m.embeddingRecord.toko?.nama || m.embeddingRecord.toko_id} · Tier 2 Only
                             </span>

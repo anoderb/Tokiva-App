@@ -122,7 +122,7 @@ export function TabDatasetMaster({ kelasList, totalSampel, hfStats, onRefresh }:
             }}
             className="text-xs font-bold"
           >
-            <Plus className="w-3.5 h-3.5 mr-1" /> + Tambah Kelas AI Baru
+            <Plus className="w-3.5 h-3.5 mr-1" /> Tambah Kelas AI Baru
           </Button>
         )}
       </div>

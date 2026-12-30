@@ -159,7 +159,18 @@ export function useAiVisionScanner({
                 if (isMounted) storeEmbeddingsRef.current = [];
               });
             if (meta.path_centroids) {
-              void fetch(meta.path_centroids)
+              const resolvedCentUrl = resolveApiMediaUrl(meta.path_centroids) || meta.path_centroids;
+              const isProtCent = isProtectedApiMediaUrl(resolvedCentUrl);
+              const centToken = isProtCent ? getStoredToken() : null;
+              void fetch(
+                resolvedCentUrl,
+                isProtCent
+                  ? {
+                      headers: centToken ? { Authorization: `Bearer ${centToken}` } : undefined,
+                      credentials: "include",
+                    }
+                  : undefined
+              )
                 .then((r) => (r.ok ? r.json() : null))
                 .then((centJson) => {
                     const centMap =

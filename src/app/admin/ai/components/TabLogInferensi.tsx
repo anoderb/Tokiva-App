@@ -302,7 +302,7 @@ export function TabLogInferensi({
                         </td>
                         <td className="py-2.5 px-3">
                           <span className="font-bold text-fg block">
-                            {log.kelas_prediksi?.nama || log.prediksi_kelas_id || "Produk Terdeteksi"}
+                            {log.kelas_prediksi?.nama || log.produk_asli?.nama || "Produk Terdeteksi"}
                           </span>
                           <span className="font-mono text-[10px] text-muted-fg">
                             Keyakinan: {pct}%
@@ -457,7 +457,7 @@ export function TabLogInferensi({
               <div>
                 <span className="text-muted-fg block">Prediksi AI:</span>
                 <span className="font-bold text-admin">
-                  {selectedLog.kelas_prediksi?.nama || selectedLog.prediksi_kelas_id}
+                  {selectedLog.kelas_prediksi?.nama || selectedLog.produk_asli?.nama || "Produk Terdeteksi"}
                 </span>
               </div>
               <div>

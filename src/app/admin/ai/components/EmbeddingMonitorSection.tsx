@@ -132,10 +132,11 @@ export function EmbeddingMonitorSection({ activeModelVersion }: { activeModelVer
                       <span className="font-bold text-fg block whitespace-nowrap">
                         {row.produk?.nama || row.kelas?.nama || "—"}
                       </span>
-                      <span className="text-[10px] font-mono text-muted-fg">
-                        {row.kelas?.kode_kelas || row.kelas_id.slice(0, 8)}
-                        {row.kelas?.barcode ? ` · ${row.kelas.barcode}` : ""}
-                      </span>
+                      {(row.produk?.barcode || row.kelas?.barcode) && (
+                        <span className="text-[10px] font-mono text-muted-fg">
+                          Barcode: {row.produk?.barcode || row.kelas?.barcode}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 font-mono whitespace-nowrap">{row.model_versi}</td>
                     <td className="py-2.5 px-3 text-center font-mono whitespace-nowrap">

@@ -171,7 +171,7 @@ export function KategoriDropdown({
               className="w-full text-left px-3 py-2 text-xs font-bold text-accent hover:bg-accent/15 border-t border-border flex items-center gap-1.5 cursor-pointer bg-muted/40"
             >
               {isAdding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>+ Tambahkan Kategori Baru: &quot;{searchQuery.trim()}&quot;</span>
+              <span>Tambahkan Kategori Baru: &quot;{searchQuery.trim()}&quot;</span>
             </button>
           )}
         </div>
@@ -262,7 +262,7 @@ export function SatuanDasarDropdown({
               className="w-full text-left px-3 py-2 text-xs font-bold text-accent hover:bg-accent/15 border-t border-border flex items-center gap-1.5 cursor-pointer bg-muted/40"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Tambahkan Satuan Baru: &quot;{searchQuery.trim().toLowerCase()}&quot;</span>
+              <span>Tambahkan Satuan Baru: &quot;{searchQuery.trim().toLowerCase()}&quot;</span>
             </button>
           )}
         </div>

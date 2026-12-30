@@ -45,6 +45,7 @@ const DEFAULT_SUDUT_OPTIONS = [
   "Bawah (Bottom)",
   "Sudut Miring 45°",
   "360° Keliling",
+  "Acak (Random)",
 ];
 
 async function extractVideoFrames(file: File, numFrames = 12): Promise<DatasetPhotoItem[]> {

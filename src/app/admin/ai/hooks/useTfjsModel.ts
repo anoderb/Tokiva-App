@@ -160,12 +160,55 @@ export function useTfjsModel(cachePrefix = "tokiva-admin-model") {
   }, []);
 
   const loadModel = useCallback(
-    async (modelUrl: string, classJsonUrl?: string | null) => {
+    async (
+      modelUrl: string,
+      classJsonUrl?: string | null,
+      fallbackLabels?: unknown
+    ) => {
       if (!modelUrl) return;
       setLoading(true);
       setError(null);
 
       try {
+        const parsedFallback = parseClassLabels(fallbackLabels);
+        const validFallback =
+          parsedFallback.length > 0 && !parsedFallback.every((l) => /^\d+$/.test(l))
+            ? parsedFallback
+            : [];
+
+        let resolvedLabels = validFallback;
+
+        // Unduh label kelas dari class.json terlebih dahulu melalui media proxy terautentikasi jika perlu
+        const rawClassUrl =
+          classJsonUrl || modelUrl.replace(/model\.json(\?.*)?$/, "class.json$1");
+        const resolvedClassUrl = resolveApiMediaUrl(rawClassUrl) || rawClassUrl;
+        const isProtectedClassUrl = isProtectedApiMediaUrl(resolvedClassUrl);
+        const token = isProtectedClassUrl ? getStoredToken() : null;
+
+        try {
+          const res = await fetch(
+            resolvedClassUrl,
+            isProtectedClassUrl
+              ? {
+                  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                  credentials: "include",
+                }
+              : undefined
+          );
+          if (res.ok) {
+            const rawLabels = await res.json();
+            const parsed = parseClassLabels(rawLabels);
+            if (parsed.length > 0 && !parsed.every((l) => /^\d+$/.test(l))) {
+              resolvedLabels = parsed;
+            }
+          }
+        } catch (fetchErr) {
+          console.warn("Gagal mengunduh label class.json:", fetchErr);
+        }
+
+        classesRef.current = resolvedLabels;
+        setClasses(resolvedLabels);
+
         const loaded = await loadCachedTfGraphModel(modelUrl, cachePrefix);
 
         if (modelRef.current && modelRef.current !== loaded) {
@@ -174,23 +217,6 @@ export function useTfjsModel(cachePrefix = "tokiva-admin-model") {
 
         modelRef.current = loaded;
         setModel(loaded);
-
-        // Unduh label kelas dari class.json
-        const targetClassUrl =
-          classJsonUrl || modelUrl.replace(/model\.json(\?.*)?$/, "class.json$1");
-        try {
-          const res = await fetch(targetClassUrl);
-          if (res.ok) {
-            const rawLabels = await res.json();
-            const parsed = parseClassLabels(rawLabels);
-            if (parsed.length > 0) {
-              classesRef.current = parsed;
-              setClasses(parsed);
-            }
-          }
-        } catch (fetchErr) {
-          console.warn("Gagal mengunduh label class.json:", fetchErr);
-        }
       } catch (err: unknown) {
         const msg =
           err instanceof Error ? err.message : "Gagal memuat berkas model AI";

@@ -28,7 +28,7 @@ import { aiService } from "@/lib/services/ai.service";
 import { TestingSandbox } from "./TestingSandbox";
 import { ModelDetailModal } from "./ModelDetailModal";
 import { EmbeddingMonitorSection } from "./EmbeddingMonitorSection";
-import type { AIModel } from "@/types/api";
+import type { AIKelas, AIModel } from "@/types/api";
 
 function formatMetric(val?: number | null, digits = 2): string {
   if (val == null || Number.isNaN(Number(val))) return "—";
@@ -72,12 +72,14 @@ function formatTrainingDuration(summary?: Record<string, any> | null): string | 
 interface TabModelSandboxDeployProps {
   models: AIModel[];
   activeModel: AIModel | null;
+  kelasList?: AIKelas[];
   onRefresh: () => void;
 }
 
 export function TabModelSandboxDeploy({
   models,
   activeModel,
+  kelasList = [],
   onRefresh,
 }: TabModelSandboxDeployProps) {
   const { toast } = useToast();
@@ -471,6 +473,7 @@ export function TabModelSandboxDeploy({
       {/* 2. Embedded Realtime Testing Sandbox */}
       <TestingSandbox
         model={sandboxModel}
+        kelasList={kelasList}
         threshold={highThreshold / 100}
         embeddingMinSimilarity={embeddingMinSim}
       />

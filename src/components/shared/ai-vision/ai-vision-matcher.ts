@@ -7,6 +7,99 @@ import {
 import type { AIKelas, AIKelasEmbedding, Produk } from "@/types/api";
 import type { AiDetectionCandidate } from "./ai-vision-types";
 
+/** Mencocokkan label prediksi model (kode_kelas atau slug) ke entri AIKelas terkait. */
+export function findMatchingKelas(
+  label: string,
+  kelasList: AIKelas[]
+): AIKelas | undefined {
+  const safeLabel = String(label ?? "").trim();
+  if (!safeLabel || !Array.isArray(kelasList) || kelasList.length === 0) {
+    return undefined;
+  }
+
+  const cleanLabel = safeLabel.toLowerCase().replace(/[_-]/g, " ").trim();
+  const slugLabel = safeLabel.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  const exact = kelasList.find((k) => {
+    const namaMaster = (k as any).master?.nama ? String((k as any).master.nama) : "";
+    const candidates = [k.nama, k.nama_kelas || "", namaMaster].filter(Boolean);
+    return (
+      k.kode_kelas.toLowerCase() === safeLabel.toLowerCase() ||
+      candidates.some(
+        (c) =>
+          c.toLowerCase() === cleanLabel ||
+          c.toLowerCase().replace(/[^a-z0-9]/g, "") === slugLabel
+      )
+    );
+  });
+  if (exact) return exact;
+
+  // Fallback token overlap (mis. slug "amo-sparkling-milk-strawberry-200ml" vs nama "Amo Sparkling Milk Strawberry" berkode CLS-010)
+  const labelTokens = cleanLabel.split(/\s+/).filter((w) => w.length >= 3);
+  if (labelTokens.length === 0) return undefined;
+
+  let bestKelas: AIKelas | undefined;
+  let bestOverlap = 0;
+  for (const k of kelasList) {
+    const namaStr = String(
+      (k as { master?: { nama?: string } }).master?.nama || k.nama || k.nama_kelas || ""
+    ).toLowerCase();
+    const kTokens = new Set(
+      namaStr
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 3)
+    );
+    if (kTokens.size === 0) continue;
+    let overlap = 0;
+    for (const t of kTokens) {
+      if (labelTokens.includes(t)) overlap += 1;
+    }
+    const minNeeded = Math.max(2, Math.ceil(kTokens.size * 0.75));
+    if (overlap >= minNeeded && overlap > bestOverlap) {
+      bestOverlap = overlap;
+      bestKelas = k;
+    }
+  }
+  return bestKelas;
+}
+
+/** Mengonversi label model mentah (slug kode_kelas) menjadi nama produk yang terbaca manusia. */
+export function resolveAiClassDisplayName(
+  rawLabel: string,
+  kelasList: AIKelas[] = [],
+  products: Produk[] = []
+): string {
+  const safe = String(rawLabel ?? "").trim();
+  if (!safe) return "Produk Tidak Dikenal";
+
+  if (/^kelas_\d+$/i.test(safe)) {
+    const idxNum = safe.replace(/\D/g, "");
+    return `Produk #${Number(idxNum) + 1}`;
+  }
+
+  const matchedKelas = findMatchingKelas(safe, kelasList);
+  if (matchedKelas) {
+    const fromProd = products.find(
+      (p) =>
+        (matchedKelas.master_id && p.master_id === matchedKelas.master_id) ||
+        (matchedKelas.barcode && p.barcode === matchedKelas.barcode) ||
+        p.ai_kelas_id === matchedKelas.id
+    );
+    if (fromProd?.nama) return fromProd.nama;
+    const masterNama = (matchedKelas as any).master?.nama;
+    if (masterNama) return String(masterNama);
+    if (matchedKelas.nama) return matchedKelas.nama;
+  }
+
+  // Fallback rapi Title Case jika label berupa slug tanpa entri kelas
+  return safe
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
 /** Mencocokkan label prediksi model AI dengan katalog produk toko yang sedang aktif. */
 export function matchAiLabelToProduct(
   label: string,
@@ -19,14 +112,7 @@ export function matchAiLabelToProduct(
   const cleanLabel = safeLabel.toLowerCase().replace(/[_-]/g, " ").trim();
   const slugLabel = safeLabel.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  const matchedKelas = kelasList.find((k) => {
-    const kNameSlug = k.nama.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return (
-      k.kode_kelas.toLowerCase() === safeLabel.toLowerCase() ||
-      k.nama.toLowerCase() === cleanLabel ||
-      kNameSlug === slugLabel
-    );
-  });
+  const matchedKelas = findMatchingKelas(safeLabel, kelasList);
 
   if (matchedKelas) {
     const byMaster = products.find(
@@ -150,7 +236,7 @@ export async function runVisionPrediction({
         softmaxCandidates.push({
           product,
           confidence: conf,
-          classLabel: item.label,
+          classLabel: product.nama || kelas?.nama || item.label,
           kelasId: kelas?.id || product.ai_kelas_id || undefined,
           detectionMethod: "softmax",
         });
@@ -195,8 +281,8 @@ export async function runVisionPrediction({
             ? (classCentroids as any).classes
             : classCentroids;
         const topSoftmaxCentroid = topSoftmaxItem
-            ? centroidLookup?.[topSoftmaxItem.label]?.centroid
-            : undefined;
+          ? centroidLookup?.[topSoftmaxItem.label]?.centroid
+          : undefined;
         const simToTrainedCentroid =
           topSoftmaxCentroid && topSoftmaxCentroid.length === embedding.length
             ? cosineSimilarity(embedding, topSoftmaxCentroid)

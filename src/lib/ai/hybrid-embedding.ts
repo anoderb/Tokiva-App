@@ -263,7 +263,7 @@ export function matchEmbeddingPrototypes({
       product: matchedProd,
       similarity: bestSim,
       confidence: Math.min(99.5, Math.max(1, Number((bestSim * 100).toFixed(1)))),
-      classLabel: rec.kelas?.nama || rec.produk?.nama || rec.kelas?.kode_kelas || "Produk Baru",
+      classLabel: rec.produk?.nama || rec.kelas?.nama || "Produk Baru",
       kelasId: rec.kelas_id,
       detectionMethod: "embedding",
     });
