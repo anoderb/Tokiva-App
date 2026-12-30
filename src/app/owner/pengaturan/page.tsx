@@ -16,6 +16,15 @@ import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
 import { ProductImage } from "@/components/shared/product-image";
 import { SettingsQuickJump } from "@/components/shared/settings-quick-jump";
 import {
+  ACCENT_PRESETS,
+  ACCENT_STORAGE_KEY,
+  DEFAULT_ACCENT_COLOR,
+  applyAccentTheme,
+  generateHarmoniousAccentColor,
+  isValidHexColor,
+  normalizeHexColor,
+} from "@/lib/theme/accent-theme";
+import {
   Store,
   ReceiptText,
   QrCode,
@@ -25,6 +34,12 @@ import {
   Camera,
   Trash2,
   Sparkles,
+  Lock,
+  Unlock,
+  Palette,
+  Dices,
+  RotateCcw,
+  Check,
 } from "lucide-react";
 
 type SavingSection = "info" | "struk" | "qris" | "keamanan" | null;
@@ -41,6 +56,8 @@ export default function PengaturanPage() {
   const { refreshSession } = useAuth();
 
   const [savingSection, setSavingSection] = useState<SavingSection>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [isQrisStringUnlocked, setIsQrisStringUnlocked] = useState(false);
   const [qrisDeleteConfirmOpen, setQrisDeleteConfirmOpen] = useState(false);
 
   const [infoForm, setInfoForm] = useState({
@@ -50,6 +67,7 @@ export default function PengaturanPage() {
     kota: "",
     alamat: "",
     logo_url: "",
+    tema_warna: DEFAULT_ACCENT_COLOR,
   });
 
   const [strukForm, setStrukForm] = useState({
@@ -77,6 +95,7 @@ export default function PengaturanPage() {
     tokoService
       .getProfilToko()
       .then((t) => {
+        const temaHex = normalizeHexColor(t.tema_warna);
         setInfoForm({
           nama: t.nama || "",
           pemilik: t.pemilik || "",
@@ -84,7 +103,9 @@ export default function PengaturanPage() {
           kota: t.kota || "",
           alamat: t.alamat || "",
           logo_url: t.logo_url || "",
+          tema_warna: temaHex,
         });
+        applyAccentTheme(temaHex);
         setStrukForm({
           struk_header: t.struk_header || "",
           struk_footer: t.struk_footer || "Terima kasih telah berbelanja!",
@@ -106,20 +127,73 @@ export default function PengaturanPage() {
 
   useEffect(() => {
     loadData();
+    return () => {
+      if (typeof window !== "undefined") {
+        const persisted = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+        if (persisted) applyAccentTheme(persisted, false);
+      }
+    };
   }, [loadData]);
 
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isValidHexColor(infoForm.tema_warna)) {
+      toast.error("Kode warna tema harus format hex 6 digit, misalnya #0CAF60");
+      return;
+    }
+    const cleanHex = normalizeHexColor(infoForm.tema_warna);
     setSavingSection("info");
     try {
-      await tokoService.updateProfilToko(infoForm);
+      await tokoService.updateProfilToko({
+        ...infoForm,
+        logo_url: infoForm.logo_url ? infoForm.logo_url : null,
+        tema_warna: cleanHex,
+      });
+      applyAccentTheme(cleanHex, true);
       await refreshSession();
-      toast.success("Informasi profil toko berhasil disimpan!");
+      toast.success("Informasi profil, logo, dan tema toko berhasil disimpan!");
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan profil toko");
     } finally {
       setSavingSection(null);
     }
+  };
+
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const base64 = await compressImageFileToBase64(file, { maxDim: 512, quality: 0.92 });
+      const res = await tokoService.uploadMedia(
+        {
+          file_base64: base64,
+          kategori: "logo",
+          nama_file: file.name,
+        },
+        "owner"
+      );
+      setInfoForm((p) => ({ ...p, logo_url: res.url }));
+      toast.info("Logo berhasil diunggah. Klik 'Simpan Informasi Toko' untuk menerapkan.");
+    } catch (err: any) {
+      toast.error(err?.message || "Gagal mengunggah logo toko");
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleSelectThemeColor = (rawHex: string) => {
+    setInfoForm((p) => ({ ...p, tema_warna: rawHex.toUpperCase() }));
+    if (isValidHexColor(rawHex)) {
+      applyAccentTheme(rawHex, false);
+    }
+  };
+
+  const handleGenerateThemeColor = () => {
+    const generated = generateHarmoniousAccentColor();
+    setInfoForm((p) => ({ ...p, tema_warna: generated }));
+    applyAccentTheme(generated, false);
   };
 
   const handleSaveStruk = async (e: React.FormEvent) => {
@@ -147,6 +221,7 @@ export default function PengaturanPage() {
       });
       await refreshSession();
       loadData();
+      setIsQrisStringUnlocked(false);
       toast.success("Pengaturan QRIS berhasil diverifikasi dan disimpan!");
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan pengaturan QRIS");
@@ -270,7 +345,59 @@ export default function PengaturanPage() {
         {/* BAGIAN 1: INFORMASI TOKO */}
         <div id="info" className="scroll-mt-24">
           <SectionCard title="Profil & Identitas Toko">
-            <form onSubmit={handleSaveInfo} className="space-y-3 text-xs">
+            <form onSubmit={handleSaveInfo} className="space-y-4 text-xs">
+              {/* Logo Toko */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-lg border-2 border-border bg-muted/20">
+                <ProductImage
+                  src={infoForm.logo_url}
+                  alt={infoForm.nama || "Logo Toko"}
+                  className="w-20 h-20 rounded-md border-2 border-fg shadow-[3px_3px_0px_var(--shadow-color)] shrink-0"
+                  imgClassName="object-contain bg-white"
+                  fallback={
+                    <div className="w-20 h-20 rounded-md border-2 border-fg bg-accent text-accent-fg shadow-[3px_3px_0px_var(--shadow-color)] flex items-center justify-center font-heading font-extrabold text-2xl shrink-0">
+                      {(infoForm.nama?.trim()?.[0] || "T").toUpperCase()}
+                    </div>
+                  }
+                />
+                <div className="flex-1 space-y-2">
+                  <div>
+                    <span className="font-bold text-fg block text-xs">Logo Toko</span>
+                    <span className="text-[11px] text-muted-fg block">
+                      Tampil di sidebar aplikasi, header kasir, dan bagian atas struk thermal (PNG/JPG/WEBP).
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-2 border-fg bg-card hover:bg-muted font-bold cursor-pointer shadow-[2px_2px_0px_var(--shadow-color)] transition-colors ${
+                        uploadingLogo ? "opacity-60 pointer-events-none" : ""
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5 text-accent" />
+                      <span>{uploadingLogo ? "Mengunggah..." : infoForm.logo_url ? "Ganti Logo" : "Unggah Logo"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingLogo}
+                        onChange={handleUploadLogo}
+                        className="hidden"
+                      />
+                    </label>
+                    {infoForm.logo_url && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        icon={Trash2}
+                        onClick={() => setInfoForm((p) => ({ ...p, logo_url: "" }))}
+                        className="border-red-500 text-red-600 hover:bg-red-50"
+                      >
+                        Hapus Logo
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold block mb-1">Nama Toko *</label>
@@ -315,6 +442,91 @@ export default function PengaturanPage() {
                   />
                 </div>
               </div>
+
+              {/* Tema Warna Toko */}
+              <div className="p-3.5 rounded-lg border-2 border-border bg-muted/20 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-accent" />
+                    <div>
+                      <span className="font-bold text-fg block">Tema Warna Aksen Toko</span>
+                      <span className="text-[11px] text-muted-fg block">
+                        Pilih warna favorit atau acak warna secara otomatis untuk tampilan Owner &amp; Kasir.
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      icon={Dices}
+                      onClick={handleGenerateThemeColor}
+                    >
+                      Generate Warna
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      icon={RotateCcw}
+                      onClick={() => handleSelectThemeColor(DEFAULT_ACCENT_COLOR)}
+                      title="Kembalikan ke Hijau Default Tokiva"
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border-2 border-fg bg-card cursor-pointer shadow-[2px_2px_0px_var(--shadow-color)]"
+                    title="Pilih warna kustom"
+                  >
+                    <input
+                      type="color"
+                      value={isValidHexColor(infoForm.tema_warna) ? infoForm.tema_warna : DEFAULT_ACCENT_COLOR}
+                      onChange={(e) => handleSelectThemeColor(e.target.value)}
+                      className="w-6 h-6 p-0 border-0 rounded cursor-pointer bg-transparent"
+                    />
+                    <span className="font-bold text-[11px]">Pilih Bebas</span>
+                  </label>
+
+                  <input
+                    type="text"
+                    maxLength={7}
+                    value={infoForm.tema_warna}
+                    onChange={(e) => handleSelectThemeColor(e.target.value)}
+                    placeholder="#0CAF60"
+                    className="w-24 px-2.5 py-1.5 border-2 border-border rounded-md font-mono text-xs uppercase bg-card outline-none focus:border-accent"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ACCENT_PRESETS.map((preset) => {
+                      const selected =
+                        isValidHexColor(infoForm.tema_warna) &&
+                        normalizeHexColor(infoForm.tema_warna) === preset.hex;
+                      return (
+                        <button
+                          key={preset.hex}
+                          type="button"
+                          onClick={() => handleSelectThemeColor(preset.hex)}
+                          title={`${preset.name} (${preset.hex})`}
+                          style={{ backgroundColor: preset.hex }}
+                          className={`w-7 h-7 rounded-full border-2 flex items-center justify-center cursor-pointer transition-transform hover:scale-110 ${
+                            selected
+                              ? "border-fg ring-2 ring-fg/30 scale-110"
+                              : "border-fg/60"
+                          }`}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-end pt-2 border-t border-border">
                 <Button type="submit" icon={Save} disabled={savingSection === "info"}>
                   {savingSection === "info" ? "Menyimpan..." : "Simpan Informasi Toko"}
@@ -490,16 +702,62 @@ export default function PengaturanPage() {
                 )}
 
                 <div>
-                  <label className="font-bold block mb-1">
-                    String Payload QRIS EMVCo (Otomatis terisi saat discan):
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-2">
+                      <label className="font-bold">
+                        String Payload QRIS EMVCo (Otomatis terisi saat discan):
+                      </label>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isQrisStringUnlocked
+                            ? "bg-amber-100 text-amber-800 border-amber-400"
+                            : "bg-muted text-muted-fg border-border"
+                        }`}
+                      >
+                        {isQrisStringUnlocked ? (
+                          <>
+                            <Unlock className="w-3 h-3" /> Edit Manual Aktif
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="w-3 h-3" /> Terkunci
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsQrisStringUnlocked((v) => !v)}
+                      className="text-[11px] font-bold text-accent hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {isQrisStringUnlocked ? (
+                        <>
+                          <Lock className="w-3 h-3" /> Kunci Kembali
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="w-3 h-3" /> Buka Kunci Edit Manual
+                        </>
+                      )}
+                    </button>
+                  </div>
                   <textarea
                     rows={3}
+                    readOnly={!isQrisStringUnlocked}
                     value={qrisStringInput}
                     onChange={(e) => setQrisStringInput(e.target.value)}
-                    placeholder="00020101021126... (Bisa ditempel langsung jika memiliki teks kode)"
-                    className="w-full px-3 py-2 border-2 border-border rounded font-mono text-[11px] bg-card outline-none focus:border-accent"
+                    placeholder="00020101021126... (Otomatis terisi saat unggah foto atau pindai QRIS)"
+                    className={`w-full px-3 py-2 border-2 rounded font-mono text-[11px] outline-none transition-colors ${
+                      isQrisStringUnlocked
+                        ? "border-amber-400 bg-card focus:border-accent"
+                        : "border-border bg-muted/60 text-muted-fg cursor-not-allowed select-all"
+                    }`}
                   />
+                  {!isQrisStringUnlocked && (
+                    <span className="text-[10px] text-muted-fg block mt-1">
+                      Form dikunci agar payload QRIS tidak terhapus tidak sengaja. Unggah foto atau pindai kamera akan otomatis memperbarui isi ini.
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex justify-end pt-2 border-t border-border">

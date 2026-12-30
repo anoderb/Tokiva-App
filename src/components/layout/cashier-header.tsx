@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { ProductImage } from "@/components/shared/product-image";
 import { useAuth } from "@/components/auth/auth-provider";
 import { shiftService } from "@/lib/services/shift.service";
 import {
@@ -82,9 +83,17 @@ export function CashierHeader({
         {/* Left: Brand & Store Info */}
         <div className="flex items-center gap-2.5 min-w-0">
           <Link href="/kasir" className="flex items-center gap-2 shrink-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-accent rounded-sm border-2 border-fg flex items-center justify-center font-heading font-extrabold text-white text-sm shadow-[2px_2px_0px_var(--shadow-color)] shrink-0">
-              T
-            </div>
+            <ProductImage
+              src={toko?.logo_url}
+              alt={resolvedStoreName}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-sm border-2 border-fg shrink-0 shadow-[2px_2px_0px_var(--shadow-color)]"
+              imgClassName="object-contain bg-white"
+              fallback={
+                <div className="w-8 h-8 sm:w-9 sm:h-9 bg-accent rounded-sm border-2 border-fg flex items-center justify-center font-heading font-extrabold text-accent-fg text-sm shadow-[2px_2px_0px_var(--shadow-color)] shrink-0">
+                  {(toko?.nama?.trim()?.[0] || "T").toUpperCase()}
+                </div>
+              }
+            />
             <div className="min-w-0">
               <div className="font-heading font-bold text-xs sm:text-sm leading-tight truncate">
                 Tokiva POS

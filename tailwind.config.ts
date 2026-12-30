@@ -6,7 +6,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        accent:       { DEFAULT: "#0CAF60", fg: "#FFFFFF" },
+        accent:       { DEFAULT: "rgb(var(--accent-rgb) / <alpha-value>)", fg: "var(--accent-fg)" },
         admin:        "#7C3AED",
         secondary:    "#10B981",
         tertiary:     "#FBBF24",

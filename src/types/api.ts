@@ -15,6 +15,7 @@ export interface Toko {
   alamat?: string | null;
   kota?: string | null;
   logo_url?: string | null;
+  tema_warna?: string | null;
   qris_url?: string | null;
   qris_nmid?: string | null;
   qris_merchant?: string | null;
@@ -47,8 +48,6 @@ export interface Pengguna {
   email: string;
   telepon?: string | null;
   peran: UserRole;
-  foto_url?: string | null;
-  avatar_url?: string | null;
   aktif: boolean;
   login_terakhir?: string | null;
   terakhir_login?: string | null;

@@ -16,7 +16,9 @@ interface ProductImageProps {
   nama?: string;
   size?: "xs" | "sm" | "md" | "lg";
   className?: string;
+  imgClassName?: string;
   iconClassName?: string;
+  fallback?: React.ReactNode;
 }
 
 const SIZE_CLASSES: Record<NonNullable<ProductImageProps["size"]>, string> = {
@@ -37,7 +39,9 @@ export function ProductImage({
   nama,
   size,
   className,
+  imgClassName,
   iconClassName,
+  fallback,
 }: ProductImageProps) {
   const [hasError, setHasError] = useState(false);
   const [blobSrc, setBlobSrc] = useState<string | null>(null);
@@ -94,12 +98,16 @@ export function ProductImage({
         <img
           src={displaySrc}
           alt={resolvedAlt}
-          className="w-full h-full object-cover"
+          className={cn("w-full h-full object-cover", imgClassName)}
           onError={() => setHasError(true)}
           loading="lazy"
         />
       </div>
     );
+  }
+
+  if (fallback !== undefined) {
+    return <>{fallback}</>;
   }
 
   return (

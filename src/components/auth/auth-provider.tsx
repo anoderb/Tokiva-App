@@ -11,6 +11,7 @@ import React, {
 import { useRouter, usePathname } from "next/navigation";
 import { authService } from "@/lib/services/auth.service";
 import { ApiError, getCachedSession, getStoredToken, setStoredToken } from "@/lib/api";
+import { applyAccentTheme, DEFAULT_ACCENT_COLOR } from "@/lib/theme/accent-theme";
 import type { Pengguna, Toko } from "@/types/api";
 
 interface AuthContextValue {
@@ -107,11 +108,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
   }, []);
 
+  useEffect(() => {
+    if (toko?.tema_warna) {
+      applyAccentTheme(toko.tema_warna);
+    }
+  }, [toko?.tema_warna]);
+
   const logout = useCallback(
     async (redirectPath = "/auth/login") => {
       await authService.logout();
       setUser(null);
       setToko(null);
+      applyAccentTheme(DEFAULT_ACCENT_COLOR);
       router.push(redirectPath);
     },
     [router]

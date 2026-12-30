@@ -13,7 +13,8 @@ export const tokoService = {
     telepon?: string;
     alamat?: string;
     kota?: string;
-    logo_url?: string;
+    logo_url?: string | null;
+    tema_warna?: string | null;
   }): Promise<Toko> {
     return api.put<Toko>('/owner/toko/profil', payload);
   },

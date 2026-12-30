@@ -22,6 +22,7 @@ import {
 } from "@/lib/services/laporan.service";
 import { invalidateApiCache } from "@/lib/api";
 import { formatRupiah, formatRupiahSingkat } from "@/lib/format";
+import { hexToRgba, normalizeHexColor } from "@/lib/theme/accent-theme";
 
 ChartJS.register(
   CategoryScale,
@@ -196,6 +197,7 @@ export function useOwnerDashboard() {
     };
   }, [chartRange, dashboard?.per_metode_bayar, sales30d?.per_metode_bayar]);
 
+  const accentHex = normalizeHexColor(toko?.tema_warna);
   const gridColor = isDark ? "rgba(148, 163, 184, 0.14)" : "#F1F5F9";
   const tickColor = isDark ? "#94A3B8" : "#64748B";
   const chartBorderStroke = isDark ? "#0F172A" : "#1E293B";
@@ -208,14 +210,14 @@ export function useOwnerDashboard() {
         {
           label: "Omzet Penjualan",
           data: activeTrendSeries.map((d) => d.omzet),
-          borderColor: "#0CAF60",
-          backgroundColor: "rgba(12, 175, 96, 0.14)",
+          borderColor: accentHex,
+          backgroundColor: hexToRgba(accentHex, 0.14),
           borderWidth: 3,
           fill: true,
           tension: 0.35,
           pointRadius: chartRange === "7d" ? 4.5 : 2.5,
           pointHoverRadius: 6,
-          pointBackgroundColor: "#0CAF60",
+          pointBackgroundColor: accentHex,
           pointBorderColor: chartBorderStroke,
           pointBorderWidth: 2,
         },
@@ -236,7 +238,7 @@ export function useOwnerDashboard() {
         },
       ],
     }),
-    [activeTrendSeries, chartLabels, chartRange, chartBorderStroke]
+    [activeTrendSeries, chartLabels, chartRange, chartBorderStroke, accentHex]
   );
 
   const lineChartOptions: ChartOptions<"line"> = useMemo(
@@ -264,7 +266,7 @@ export function useOwnerDashboard() {
           label: "Jumlah Transaksi",
           data: activeTrendSeries.map((d) => d.jumlah_transaksi),
           backgroundColor: "rgba(14, 165, 233, 0.85)",
-          hoverBackgroundColor: "#0CAF60",
+          hoverBackgroundColor: accentHex,
           borderColor: chartBorderStroke,
           borderWidth: 2,
           borderRadius: 6,
@@ -272,7 +274,7 @@ export function useOwnerDashboard() {
         },
       ],
     }),
-    [activeTrendSeries, chartLabels, chartBorderStroke]
+    [activeTrendSeries, chartLabels, chartBorderStroke, accentHex]
   );
 
   const barChartOptions: ChartOptions<"bar"> = useMemo(

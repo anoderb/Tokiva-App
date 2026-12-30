@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 :root {
+  --accent: #0CAF60;
+  --accent-rgb: 12 175 96;
+  --accent-fg: #FFFFFF;
+  --accent-soft: rgb(var(--accent-rgb) / 0.14);
   --bg: #FFFDF5;
   --fg: #1E293B;
   --card: #FFFFFF;
@@ -14,6 +18,7 @@
 }
 
 .dark {
+  --accent-soft: rgb(var(--accent-rgb) / 0.24);
   --bg: #0B1120;
   --fg: #F8FAFC;
   --card: #1E293B;

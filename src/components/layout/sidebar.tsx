@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X, LogOut } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { ProductImage } from "@/components/shared/product-image";
 import { useAuth, getInitials } from "@/components/auth/auth-provider";
 
 interface SidebarProps {
@@ -36,7 +37,17 @@ export function Sidebar({ collapsed, mobileOpen, onClose }: SidebarProps) {
       )}>
         {/* Brand */}
         <div className="p-4 flex items-center gap-3 border-b-2 border-border min-h-16 shrink-0">
-          <div className="w-9 h-9 bg-accent rounded-sm border-2 border-fg flex items-center justify-center font-heading font-extrabold text-base shrink-0 shadow-[3px_3px_0px_#1E293B] text-white">T</div>
+          <ProductImage
+            src={toko?.logo_url}
+            alt={storeName}
+            className="w-9 h-9 rounded-sm border-2 border-fg shrink-0 shadow-[3px_3px_0px_var(--shadow-color)]"
+            imgClassName="object-contain bg-white"
+            fallback={
+              <div className="w-9 h-9 bg-accent rounded-sm border-2 border-fg flex items-center justify-center font-heading font-extrabold text-base shrink-0 shadow-[3px_3px_0px_var(--shadow-color)] text-accent-fg">
+                {(toko?.nama?.trim()?.[0] || "T").toUpperCase()}
+              </div>
+            }
+          />
           {!collapsed && (
             <div className="overflow-hidden whitespace-nowrap">
               <div className="font-heading font-bold text-[15px] leading-tight">Tokiva</div>
@@ -53,7 +64,7 @@ export function Sidebar({ collapsed, mobileOpen, onClose }: SidebarProps) {
             return (
               <Link key={item.label} href={item.href || "#"} onClick={onClose}
                 className={cn("flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all whitespace-nowrap border-2",
-                  active ? "bg-lime-100 dark:bg-lime-950/50 text-accent dark:text-emerald-400 font-semibold border-accent shadow-[3px_3px_0px_#0CAF60]" : "text-muted-fg border-transparent hover:bg-muted hover:text-fg")}>
+                  active ? "bg-[var(--accent-soft)] text-accent font-semibold border-accent shadow-[3px_3px_0px_var(--accent)]" : "text-muted-fg border-transparent hover:bg-muted hover:text-fg")}>
                 <item.icon className="w-5 h-5 shrink-0" />
                 {!collapsed && <span>{item.label}</span>}
               </Link>

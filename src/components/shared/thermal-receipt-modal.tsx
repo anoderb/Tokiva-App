@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { ProductImage } from "@/components/shared/product-image";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Printer } from "lucide-react";
 
@@ -102,6 +103,15 @@ export function ThermalReceiptModal({
     >
       {/* Header */}
       <div className="text-center border-b border-dashed border-slate-400 pb-2">
+        {toko?.logo_url && (
+          <ProductImage
+            src={toko.logo_url}
+            alt={storeName}
+            className="w-12 h-12 mx-auto mb-1.5 rounded bg-transparent"
+            imgClassName="object-contain grayscale contrast-125"
+            fallback={null}
+          />
+        )}
         <div className="font-bold text-sm tracking-wide uppercase">{storeName}</div>
         {headerStruk && <div className="text-[10px] font-semibold">{headerStruk}</div>}
         {storeAddress && <div className="text-[9px] text-slate-600">{storeAddress}</div>}
