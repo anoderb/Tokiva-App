@@ -34,7 +34,7 @@ function getRedirectForMismatch(pathname: string, user: Pengguna | null): string
   if (!isProtected) return null;
 
   if (!user) {
-    return isAdminRoute ? "/auth/admin" : "/auth/login";
+    return "/auth/login";
   }
 
   if (user.peran === "superadmin" && (isOwnerRoute || isKasirRoute)) {

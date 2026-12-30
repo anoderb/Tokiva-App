@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import Link from "next/link";
 import { Sparkles, Store, ShieldCheck, ShoppingCart, CheckCircle2, ArrowRight } from "lucide-react";
 import { DemoQuickLogin } from "./demo-quick-login";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -153,12 +152,6 @@ export function AuthLayout({
 
           <div className="flex items-center gap-2">
             <ThemeToggle compact />
-            <Link
-              href={isPurple ? "/auth/login" : "/auth/admin"}
-              className="text-[11px] font-bold text-muted-fg hover:text-fg underline"
-            >
-              {isPurple ? "Portal Pengguna" : "Portal Admin"}
-            </Link>
           </div>
         </div>
 

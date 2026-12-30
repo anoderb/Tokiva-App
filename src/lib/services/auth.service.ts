@@ -29,6 +29,10 @@ export const authService = {
     return data;
   },
 
+  getRegisterStatus(): Promise<{ registrasi_terbuka: boolean }> {
+    return api.get<{ registrasi_terbuka: boolean }>('/auth/register-status');
+  },
+
   verifyEmail(payload: {
     token?: string;
     email?: string;

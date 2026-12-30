@@ -181,4 +181,20 @@ export const adminService = {
   deleteProdukMaster(id: string): Promise<void> {
     return api.delete(`/admin/produk-master/${id}`);
   },
+
+  getPengaturanPlatform(): Promise<{
+    registrasi_terbuka: boolean;
+    diubah_pada?: string | null;
+    diubah_oleh?: string | null;
+  }> {
+    return api.get('/admin/pengaturan');
+  },
+
+  updatePengaturanPlatform(payload: { registrasi_terbuka: boolean }): Promise<{
+    registrasi_terbuka: boolean;
+    diubah_pada?: string | null;
+    diubah_oleh?: string | null;
+  }> {
+    return api.put('/admin/pengaturan', payload);
+  },
 };

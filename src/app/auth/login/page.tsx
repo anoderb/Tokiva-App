@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, ArrowRight, Shield, AlertCircle, MailCheck } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, AlertCircle, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoQuickLogin, IS_DEMO_LOGIN_ENABLED } from "@/components/auth/demo-quick-login";
 import { authService } from "@/lib/services/auth.service";
@@ -22,7 +22,15 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [authError, setAuthError] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [registrasiTerbuka, setRegistrasiTerbuka] = useState(true);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    authService
+      .getRegisterStatus()
+      .then((res) => setRegistrasiTerbuka(Boolean(res?.registrasi_terbuka)))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -180,14 +188,12 @@ export default function LoginPage() {
             />
           )}
 
-          <p className="text-center mt-5 text-[13px] text-muted-fg">
-            Belum memiliki akun toko? <Link href="/auth/register" className="text-accent font-semibold hover:underline">Daftarkan Toko</Link>
-          </p>
+          {registrasiTerbuka && (
+            <p className="text-center mt-5 text-[13px] text-muted-fg">
+              Belum memiliki akun toko? <Link href="/auth/register" className="text-accent font-semibold hover:underline">Daftarkan Toko</Link>
+            </p>
+          )}
         </div>
-
-        <p className="text-center mt-3.5 text-xs text-muted-fg">
-          Administrator platform? <Link href="/auth/admin" className="text-admin font-semibold hover:underline inline-flex items-center gap-1"><Shield className="w-3 h-3" /> Masuk sebagai Admin</Link>
-        </p>
       </div>
     </div>
   );

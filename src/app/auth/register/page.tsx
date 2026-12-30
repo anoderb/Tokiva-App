@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, ArrowRight, ArrowLeft, Eye, EyeOff, AlertCircle } from "lucide-react";
+import { Check, ArrowRight, ArrowLeft, Eye, EyeOff, AlertCircle, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authService } from "@/lib/services/auth.service";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -13,7 +13,27 @@ export default function RegisterPage() {
   const { setSessionData } = useAuth();
   const { toast } = useToast();
   const [step, setStep] = useState(1);
+  const [checkingRegStatus, setCheckingRegStatus] = useState(true);
+  const [registrasiTerbuka, setRegistrasiTerbuka] = useState(true);
   const [showPw, setShowPw] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    authService
+      .getRegisterStatus()
+      .then((res) => {
+        if (!cancelled) setRegistrasiTerbuka(Boolean(res?.registrasi_terbuka));
+      })
+      .catch(() => {
+        if (!cancelled) setRegistrasiTerbuka(true);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingRegStatus(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [form, setForm] = useState({
@@ -105,6 +125,30 @@ export default function RegisterPage() {
           <h1 className="font-heading text-xl font-extrabold text-center mb-1">Daftarkan Toko Anda</h1>
           <p className="text-[13px] text-muted-fg text-center mb-5">Buat akun pemilik toko dan verifikasi email Anda untuk mulai berjualan.</p>
 
+          {checkingRegStatus ? (
+            <div className="py-10 text-center space-y-2 text-xs text-muted-fg">
+              <div className="w-7 h-7 rounded-full border-4 border-fg border-t-accent animate-spin mx-auto" />
+              <p>Memeriksa ketersediaan pendaftaran...</p>
+            </div>
+          ) : !registrasiTerbuka ? (
+            <div className="space-y-4 text-center py-3">
+              <div className="w-12 h-12 mx-auto rounded-full border-2 border-fg bg-amber-100 text-amber-800 flex items-center justify-center shadow-[2px_2px_0px_var(--shadow-color)]">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-heading font-bold text-base text-fg">
+                  Pendaftaran Toko Ditutup Sementara
+                </h2>
+                <p className="text-xs text-muted-fg leading-relaxed">
+                  Pendaftaran akun toko baru secara mandiri saat ini sedang dinonaktifkan oleh Administrator Tokiva. Silakan masuk dengan akun yang sudah terdaftar atau hubungi administrator platform.
+                </p>
+              </div>
+              <Button href="/auth/login" className="w-full justify-center py-2.5 text-sm">
+                Kembali ke Halaman Masuk
+              </Button>
+            </div>
+          ) : (
+            <>
           {/* Step Indicator */}
           <div className="flex items-center justify-center gap-2 mb-6">
             <div className={`w-7 h-7 rounded-full border-2 border-fg flex items-center justify-center font-heading text-xs font-bold ${step === 1 ? "bg-accent text-white shadow-[2px_2px_0px_#1E293B]" : "bg-tertiary text-fg"}`}>
@@ -199,6 +243,8 @@ export default function RegisterPage() {
           <p className="text-center mt-5 text-[13px] text-muted-fg">
             Sudah memiliki akun? <Link href="/auth/login" className="text-accent font-semibold hover:underline">Masuk</Link>
           </p>
+            </>
+          )}
         </div>
       </div>
     </div>

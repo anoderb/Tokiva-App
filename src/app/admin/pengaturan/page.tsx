@@ -36,6 +36,8 @@ export default function AdminPengaturanPage() {
   const [dashboard, setDashboard] = useState<DashboardAdminData | null>(null);
   const [hfStats, setHfStats] = useState<any>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
+  const [registrasiTerbuka, setRegistrasiTerbuka] = useState(true);
+  const [togglingRegister, setTogglingRegister] = useState(false);
   const [savingProfil, setSavingProfil] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -64,12 +66,16 @@ export default function AdminPengaturanPage() {
   const loadSystemStatus = useCallback(async () => {
     setLoadingStatus(true);
     try {
-      const [dashRes, hfRes] = await Promise.all([
+      const [dashRes, hfRes, platRes] = await Promise.all([
         adminService.getDashboard().catch(() => null),
         aiService.getStatsHuggingFace("admin").catch(() => null),
+        adminService.getPengaturanPlatform().catch(() => null),
       ]);
       setDashboard(dashRes);
       setHfStats(hfRes);
+      if (platRes && typeof platRes.registrasi_terbuka === "boolean") {
+        setRegistrasiTerbuka(platRes.registrasi_terbuka);
+      }
     } finally {
       setLoadingStatus(false);
     }
@@ -124,6 +130,26 @@ export default function AdminPengaturanPage() {
       toast.error(err?.message || "Gagal memperbarui kata sandi.");
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const handleToggleRegistrasi = async () => {
+    const nextVal = !registrasiTerbuka;
+    setTogglingRegister(true);
+    try {
+      const res = await adminService.updatePengaturanPlatform({
+        registrasi_terbuka: nextVal,
+      });
+      setRegistrasiTerbuka(Boolean(res.registrasi_terbuka));
+      toast.success(
+        res.registrasi_terbuka
+          ? "Pendaftaran toko mandiri (/auth/register) diaktifkan."
+          : "Pendaftaran toko mandiri (/auth/register) dinonaktifkan."
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Gagal memperbarui status pendaftaran.");
+    } finally {
+      setTogglingRegister(false);
     }
   };
 
@@ -353,9 +379,63 @@ export default function AdminPengaturanPage() {
         <div id="sistem" className="scroll-mt-24">
           <SectionCard
             title="Konfigurasi Standar Platform Tokiva"
-            desc="Parameter operasional arsitektur multi-tenant."
+            desc="Kontrol akses pendaftaran mandiri dan parameter operasional arsitektur multi-tenant."
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2 text-xs">
+            <div className="mt-2 mb-4 p-3.5 rounded-md border-2 border-fg bg-card shadow-pop-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-sm text-fg">
+                    Pendaftaran Toko Mandiri (/auth/register)
+                  </span>
+                  <Badge variant={registrasiTerbuka ? "green" : "gray"}>
+                    {registrasiTerbuka ? "Aktif (Dibuka)" : "Nonaktif (Ditutup)"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-muted-fg leading-relaxed">
+                  {registrasiTerbuka
+                    ? "Pengunjung umum dapat mendaftarkan toko baru melalui halaman /auth/register. Nonaktifkan bila ingin membatasi akses pendaftaran."
+                    : "Pendaftaran baru lewat /auth/register dan API publik sedang ditutup. Superadmin tetap bisa membuat toko baru dari menu Manajemen Toko."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={registrasiTerbuka}
+                  disabled={togglingRegister}
+                  onClick={handleToggleRegistrasi}
+                  title={
+                    registrasiTerbuka
+                      ? "Klik untuk menonaktifkan pendaftaran toko"
+                      : "Klik untuk mengaktifkan pendaftaran toko"
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-fg transition-colors duration-200 focus:outline-none ${
+                    registrasiTerbuka ? "bg-admin" : "bg-slate-300 dark:bg-slate-700"
+                  } ${togglingRegister ? "opacity-50 cursor-wait" : ""}`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow border border-fg/30 transition duration-200 mt-[1px] ${
+                      registrasiTerbuka ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={togglingRegister}
+                  onClick={handleToggleRegistrasi}
+                >
+                  {togglingRegister
+                    ? "Menyimpan..."
+                    : registrasiTerbuka
+                    ? "Nonaktifkan"
+                    : "Aktifkan"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               {[
                 { label: "Arsitektur Backend", val: "Fastify 5 + Supabase JS v2 (Port 5000)" },
                 { label: "Arsitektur Frontend", val: "Next.js 15 App Router + TypeScript" },

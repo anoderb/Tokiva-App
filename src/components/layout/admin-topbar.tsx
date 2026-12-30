@@ -107,7 +107,7 @@ export function AdminTopbar({
         onClose={() => setShowLogoutModal(false)}
         onConfirm={async () => {
           setShowLogoutModal(false);
-          await logout("/auth/admin");
+          await logout("/auth/login");
         }}
         title="Keluar dari Portal Super Admin?"
         message="Apakah Anda yakin ingin keluar dari sesi Super Administrator? Sesi pengawasan multi-tenant Anda akan diakhiri."
