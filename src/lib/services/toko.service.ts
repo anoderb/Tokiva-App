@@ -15,6 +15,7 @@ export const tokoService = {
     kota?: string;
     logo_url?: string | null;
     tema_warna?: string | null;
+    wajib_shift_owner?: boolean;
   }): Promise<Toko> {
     return api.put<Toko>('/owner/toko/profil', payload);
   },

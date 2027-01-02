@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/components/auth/auth-provider";
 import { posService } from "@/lib/services/pos.service";
@@ -28,11 +28,13 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   const [categories, setCategories] = useState<Kategori[]>([]);
   const [customers, setCustomers] = useState<Pelanggan[]>([]);
   const [activeShift, setActiveShift] = useState<ShiftKasir | null>(null);
+  const [wajibShiftOwner, setWajibShiftOwner] = useState<boolean>(true);
   const [loadingCatalog, setLoadingCatalog] = useState<boolean>(true);
   const [processingCheckout, setProcessingCheckout] = useState<boolean>(false);
 
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [openShiftCashInput, setOpenShiftCashInput] = useState(200000);
+  const autoShiftPromptedRef = useRef<boolean>(false);
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discardedAiLogs, setDiscardedAiLogs] = useState<AiCartTelemetry[]>([]);
@@ -87,16 +89,22 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   const fetchPosData = useCallback(async () => {
     setLoadingCatalog(true);
     try {
-      const [prodRes, katRes, pelRes, shiftRes] = await Promise.all([
+      const [prodRes, katRes, pelRes, shiftRes, tokoRes] = await Promise.all([
         posService.getProduk({ limit: 200 }),
         posService.getKategori().catch(() => []),
         posService.getPelanggan().catch(() => []),
         shiftService.getShiftAktif().catch(() => null),
+        posService.getProfilToko().catch(() => null),
       ]);
       setProducts(Array.isArray(prodRes) ? prodRes : prodRes?.items || []);
       setCategories(Array.isArray(katRes) ? katRes : []);
       setCustomers(Array.isArray(pelRes) ? pelRes : pelRes?.items || []);
       setActiveShift(shiftRes);
+      if (tokoRes && tokoRes.wajib_shift_owner !== undefined && tokoRes.wajib_shift_owner !== null) {
+        setWajibShiftOwner(Boolean(tokoRes.wajib_shift_owner));
+      } else {
+        setWajibShiftOwner(true);
+      }
     } catch (err: any) {
       if (err?.status !== 401) toast.error(err?.message || "Gagal memuat katalog produk POS");
     } finally {
@@ -104,9 +112,20 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
     }
   }, [toast]);
 
+  const isShiftRequired = mode === "kasir" ? true : Boolean(wajibShiftOwner);
+  const isShiftOpen = Boolean(activeShift && activeShift.status === "terbuka");
+
   useEffect(() => {
     if (!authLoading && user) fetchPosData();
   }, [authLoading, user, fetchPosData]);
+
+  useEffect(() => {
+    if (loadingCatalog || authLoading || !user) return;
+    if (isShiftRequired && !isShiftOpen && !autoShiftPromptedRef.current) {
+      autoShiftPromptedRef.current = true;
+      setIsShiftModalOpen(true);
+    }
+  }, [loadingCatalog, authLoading, user, isShiftRequired, isShiftOpen]);
 
   useEffect(() => {
     if (!(isPaymentModalOpen && paymentStep === "awaiting_qr" && qrStatus === "waiting")) return;
@@ -372,6 +391,11 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   };
 
   const handleOpenPayment = () => {
+    if (isShiftRequired && !isShiftOpen) {
+      toast.warning("Shift belum dibuka. Buka shift terlebih dahulu untuk bertransaksi.");
+      setIsShiftModalOpen(true);
+      return;
+    }
     if (cart.length === 0) {
       toast.warning("Keranjang masih kosong. Tambahkan produk terlebih dahulu.");
       return;
@@ -471,6 +495,12 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   };
 
   const executeFinalizePayment = async () => {
+    if (isShiftRequired && !isShiftOpen) {
+      toast.warning("Shift belum dibuka. Buka shift terlebih dahulu untuk bertransaksi.");
+      setIsPaymentModalOpen(false);
+      setIsShiftModalOpen(true);
+      return;
+    }
     setProcessingCheckout(true);
     try {
       const apiMetode = paymentMethod === "cash" ? "tunai" : paymentMethod === "qris" ? "qris" : paymentMethod === "split" ? "split" : "bon";
@@ -607,6 +637,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
 
   return {
     cashierName, storeName, products, filteredProducts, categories, customers, activeShift,
+    isShiftRequired, isShiftOpen,
     loadingCatalog, processingCheckout, cart, cartSubtotal, cartTotalQty, cartGrandTotal, txRefreshSignal,
     mobileTab, setMobileTab, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery,
     selectedCustomerId, setSelectedCustomerId, selectedCustomer, pendingOrders, barcodeShortcuts,

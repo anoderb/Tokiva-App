@@ -35,6 +35,7 @@ export interface Toko {
   struk_header?: string | null;
   struk_footer?: string | null;
   lebar_kertas?: string | null;
+  wajib_shift_owner?: boolean | null;
   status: 'aktif' | 'nonaktif' | 'ditangguhkan';
   dibuat_pada?: string;
   diubah_pada?: string;

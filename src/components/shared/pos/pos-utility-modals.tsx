@@ -21,6 +21,7 @@ import {
 
 /** Kumpulan modal pendukung POS: Buka Shift, Pelanggan Cepat, Bayar Bon, Tunda & Antrean Pending */
 export function PosUtilityModals({
+  isOwnerMode = false,
   isShiftModalOpen,
   openShiftCashInput,
   onCloseShiftModal,
@@ -61,6 +62,7 @@ export function PosUtilityModals({
   onDeletePendingOrder,
   onResumePendingOrder,
 }: {
+  isOwnerMode?: boolean;
   isShiftModalOpen: boolean;
   openShiftCashInput: number;
   onCloseShiftModal: () => void;
@@ -103,9 +105,16 @@ export function PosUtilityModals({
 }) {
   return (
     <>
-      <Modal open={isShiftModalOpen} onClose={onCloseShiftModal} title="Buka Shift Kasir Baru" className="max-w-sm">
+      <Modal open={isShiftModalOpen} onClose={onCloseShiftModal} title="Buka Shift Untuk Bertransaksi" className="max-w-sm">
         <div className="flex flex-col gap-3 text-xs">
-          <p className="text-muted-fg">Masukkan nominal uang modal awal di laci kasir untuk memulai shift.</p>
+          <p className="text-muted-fg">
+            Transaksi POS terkunci sampai shift dibuka. Masukkan nominal uang modal awal di laci untuk memulai sesi shift.
+          </p>
+          {isOwnerMode && (
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-300/70 rounded p-2">
+              Khusus Owner, kewajiban buka shift ini bisa dinonaktifkan kapan saja di menu <strong>Pengaturan Toko</strong>.
+            </p>
+          )}
           <div>
             <label className="font-bold text-fg block mb-1">Modal Awal Laci (Rp):</label>
             <NumberInput

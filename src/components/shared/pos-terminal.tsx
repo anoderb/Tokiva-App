@@ -79,20 +79,30 @@ export function PosTerminal({
       mode={mode}
       cashierName={pos.cashierName}
       storeName={pos.storeName}
-      isShiftActive={Boolean(pos.activeShift && pos.activeShift.status === "terbuka")}
+      isShiftActive={pos.isShiftOpen}
       hideOwnerLayout={hideOwnerLayout}
     >
       <div className={`flex-1 min-w-0 max-w-[1700px] w-full mx-auto ${mode === "kasir" ? "p-3 sm:p-4" : ""}`}>
-          {!pos.loadingCatalog && !pos.activeShift && mode === "kasir" && (
-        <div className="mb-3 p-3 rounded-lg border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Shift kasir belum dibuka. Anda tetap dapat bertransaksi atau membuka shift terlebih dahulu.</span>
-          </div>
+        {!pos.loadingCatalog && pos.isShiftRequired && !pos.isShiftOpen && (
+          <div className="mb-3 p-3 rounded-lg border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Shift {mode === "owner" ? "Owner" : "kasir"} belum dibuka. Anda harus membuka shift terlebih dahulu sebelum dapat memproses transaksi.
+              </span>
+            </div>
             <Button size="sm" onClick={() => pos.setIsShiftModalOpen(true)}>
               Buka Shift Sekarang
             </Button>
-        </div>
+          </div>
+        )}
+
+        {!pos.loadingCatalog && mode === "owner" && pos.isShiftRequired && pos.isShiftOpen && pos.activeShift && (
+          <div className="mb-3 px-3 py-2 rounded-lg border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-emerald-800 dark:text-emerald-200">
+              Shift POS Owner Aktif · Modal Awal: Rp{Number(pos.activeShift.modal_awal ?? 0).toLocaleString("id-ID")}
+            </span>
+          </div>
         )}
 
         <div className="md:hidden w-full flex items-center gap-1 p-1 bg-card border-2 border-fg rounded-full shadow-[2px_2px_0px_#1E293B] mb-2.5">
@@ -262,6 +272,7 @@ export function PosTerminal({
       />
 
           <PosUtilityModals
+            isOwnerMode={mode === "owner"}
             isShiftModalOpen={pos.isShiftModalOpen}
             openShiftCashInput={pos.openShiftCashInput}
             onCloseShiftModal={() => pos.setIsShiftModalOpen(false)}

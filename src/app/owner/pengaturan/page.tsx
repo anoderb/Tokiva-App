@@ -41,6 +41,7 @@ import {
   Dices,
   RotateCcw,
   Check,
+  Clock,
 } from "lucide-react";
 
 type SavingSection = "info" | "struk" | "qris" | "akun" | "keamanan" | null;
@@ -69,6 +70,7 @@ export default function PengaturanPage() {
     alamat: "",
     logo_url: "",
     tema_warna: DEFAULT_ACCENT_COLOR,
+    wajib_shift_owner: true,
   });
 
   const [strukForm, setStrukForm] = useState({
@@ -119,6 +121,7 @@ export default function PengaturanPage() {
           alamat: t.alamat || "",
           logo_url: t.logo_url || "",
           tema_warna: temaHex,
+          wajib_shift_owner: Boolean(t.wajib_shift_owner ?? true),
         });
         applyAccentTheme(temaHex);
         setStrukForm({
@@ -169,6 +172,26 @@ export default function PengaturanPage() {
       toast.success("Informasi profil, logo, dan tema toko berhasil disimpan!");
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan profil toko");
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleToggleWajibShiftOwner = async (nextVal: boolean) => {
+    const prevVal = infoForm.wajib_shift_owner;
+    setInfoForm((p) => ({ ...p, wajib_shift_owner: nextVal }));
+    setSavingSection("info");
+    try {
+      await tokoService.updateProfilToko({ wajib_shift_owner: nextVal });
+      await refreshSession();
+      toast.success(
+        nextVal
+          ? "Wajib buka shift untuk Owner diaktifkan."
+          : "Wajib buka shift khusus Owner dinonaktifkan (Kasir tetap wajib)."
+      );
+    } catch (err: any) {
+      setInfoForm((p) => ({ ...p, wajib_shift_owner: prevVal }));
+      toast.error(err?.message || "Gagal memperbarui pengaturan shift Owner");
     } finally {
       setSavingSection(null);
     }
@@ -563,6 +586,38 @@ export default function PengaturanPage() {
                 </div>
               </div>
 
+              {/* Aturan Wajib Buka Shift Khusus Owner */}
+              <div className="p-3.5 rounded-lg border-2 border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Clock className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-fg">Wajib Buka Shift Untuk Transaksi Owner</span>
+                      <Badge variant={infoForm.wajib_shift_owner ? "green" : "yellow"} className="text-[10px]">
+                        {infoForm.wajib_shift_owner ? "Wajib" : "Nonaktif"}
+                      </Badge>
+                    </div>
+                    <span className="text-[11px] text-muted-fg block mt-0.5">
+                      Saat aktif, Owner harus membuka shift sebelum bertransaksi di POS. Jika dinonaktifkan, hanya Owner yang bisa langsung transaksi tanpa buka shift (<strong>Kasir tetap selalu wajib</strong>).
+                    </span>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
+                  <input
+                    type="checkbox"
+                    checked={infoForm.wajib_shift_owner}
+                    disabled={savingSection === "info"}
+                    onChange={(e) => void handleToggleWajibShiftOwner(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-muted border-2 border-fg rounded-full peer peer-checked:bg-accent relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-card after:border after:border-fg after:transition-transform peer-checked:after:translate-x-5" />
+                  <span className="text-xs font-bold text-fg min-w-[54px]">
+                    {infoForm.wajib_shift_owner ? "Aktif" : "Nonaktif"}
+                  </span>
+                </label>
+              </div>
+
               <div className="flex justify-end pt-2 border-t border-border">
                 <Button type="submit" icon={Save} disabled={savingSection === "info"}>
                   {savingSection === "info" ? "Menyimpan..." : "Simpan Informasi Toko"}
@@ -613,6 +668,7 @@ export default function PengaturanPage() {
                   className="w-full px-3 py-2 border-2 border-border rounded bg-card"
                 />
               </div>
+
               <div className="flex justify-end pt-2 border-t border-border">
                 <Button type="submit" icon={Save} disabled={savingSection === "struk"}>
                   {savingSection === "struk" ? "Menyimpan..." : "Simpan Pengaturan Struk"}
@@ -837,6 +893,7 @@ export default function PengaturanPage() {
                   />
                 </div>
               </div>
+
               <div className="flex justify-end pt-2 border-t border-border">
                 <Button type="submit" icon={Save} disabled={savingSection === "akun"}>
                   {savingSection === "akun" ? "Menyimpan..." : "Simpan Profil Akun"}
@@ -893,6 +950,7 @@ export default function PengaturanPage() {
                   />
                 </div>
               </div>
+
               <div className="flex justify-end pt-2 border-t border-border">
                 <Button type="submit" icon={Save} disabled={savingSection === "keamanan"}>
                   {savingSection === "keamanan" ? "Memperbarui..." : "Perbarui Kata Sandi"}
