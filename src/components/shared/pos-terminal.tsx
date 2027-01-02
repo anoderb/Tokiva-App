@@ -210,7 +210,9 @@ export function PosTerminal({
         onClose={() => pos.setIsAiModalOpen(false)}
         products={pos.products}
         cart={pos.cart}
-        onSelectProduct={(prod, unit, metode) => pos.addToCart(prod, unit || "base", 1, metode || "ai_kamera")}
+        onSelectProduct={(prod, unit, metode, telemetry) =>
+          pos.addToCart(prod, unit || "base", 1, metode || "ai_kamera", telemetry)
+        }
         onUpdateCartQty={pos.updateCartQty}
       />
 

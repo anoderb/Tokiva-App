@@ -325,8 +325,8 @@ export function useOwnerProduk() {
         satuan_dasar: formData.satuan_dasar || "pcs",
         harga_modal: Number(formData.harga_modal || 0),
         harga_jual: Number(formData.harga_jual),
-        stok: Number(formData.stok || 0),
-        stok_min: Number(formData.stok_min || 5),
+        stok: Number(formData.stok ?? 0),
+        stok_min: formData.stok_min === undefined || formData.stok_min === null ? 5 : Number(formData.stok_min),
         foto_url: formData.foto_url || undefined,
         aktif: formData.aktif,
       };

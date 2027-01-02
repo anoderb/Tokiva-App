@@ -4,6 +4,7 @@ import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import type { Kategori, Kulakan } from "@/types/api";
 import type { NewSupplierFormState, QuickProductFormState } from "./pembelian-types";
@@ -111,11 +112,11 @@ export function PembelianSupportModals({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="font-bold block mb-1">Rencana Harga Jual (Rp) *</label>
-              <input type="number" required min={1} value={quickAddForm.harga_jual || ""} onChange={(e) => onChangeQuickAddForm((p) => ({ ...p, harga_jual: Number(e.target.value) }))} placeholder="Harga Kasir" className="w-full px-2.5 py-1.5 border-2 border-border rounded bg-card font-bold text-accent font-mono" />
+              <NumberInput required min={1} blankZero value={quickAddForm.harga_jual} onValueChange={(v) => onChangeQuickAddForm((p) => ({ ...p, harga_jual: v }))} placeholder="Harga Kasir" className="w-full px-2.5 py-1.5 border-2 border-border rounded bg-card font-bold text-accent font-mono" />
             </div>
             <div>
               <label className="font-bold block mb-1">Batas Minimum Stok</label>
-              <input type="number" min={1} value={quickAddForm.stok_min || ""} onChange={(e) => onChangeQuickAddForm((p) => ({ ...p, stok_min: Number(e.target.value) }))} className="w-full px-2.5 py-1.5 border-2 border-border rounded bg-card font-mono" />
+              <NumberInput min={0} value={quickAddForm.stok_min} onValueChange={(v) => onChangeQuickAddForm((p) => ({ ...p, stok_min: v }))} placeholder="0" className="w-full px-2.5 py-1.5 border-2 border-border rounded bg-card font-mono" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
@@ -246,7 +247,7 @@ export function PembelianSupportModals({
             </div>
             <div>
               <label className="font-bold text-fg block mb-1">Nominal Pembayaran (Rp) *</label>
-              <input type="number" required min={1} max={maxDebtTarget} value={payDebtNominal === 0 ? "" : payDebtNominal} onChange={(e) => onChangePayDebtNominal(Number(e.target.value))} className="w-full px-3 py-2 border-2 border-border rounded font-bold text-base bg-card outline-none focus:border-accent" />
+              <NumberInput required min={1} max={maxDebtTarget} blankZero value={payDebtNominal} onValueChange={onChangePayDebtNominal} placeholder="0" className="w-full px-3 py-2 border-2 border-border rounded font-bold text-base bg-card outline-none focus:border-accent" />
               <button type="button" onClick={() => onChangePayDebtNominal(maxDebtTarget)} className="mt-1 text-[11px] text-accent hover:underline font-bold cursor-pointer">
                 Bayar Lunas Penuh ({formatRupiah(maxDebtTarget)})
               </button>

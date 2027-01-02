@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useToast } from "@/components/ui/toast";
 import { operasionalService } from "@/lib/services/operasional.service";
@@ -341,10 +342,11 @@ export default function PelangganPage() {
           </div>
           <div>
             <label className="font-bold block mb-1">Plafon Maksimal Kas Bon (Rp)</label>
-            <input
-              type="number"
+            <NumberInput
+              min={0}
               value={form.batas_bon}
-              onChange={(e) => setForm((p) => ({ ...p, batas_bon: Number(e.target.value) }))}
+              onValueChange={(v) => setForm((p) => ({ ...p, batas_bon: v }))}
+              placeholder="0"
               className="w-full px-3 py-2 border-2 border-border rounded font-bold bg-card"
             />
           </div>
@@ -423,12 +425,13 @@ export default function PelangganPage() {
                 Input Pembayaran Cicilan (Maks: {formatRupiah(payPiutangTarget.sisa_bon)})
               </div>
               <div className="flex gap-2">
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   max={Number(payPiutangTarget.sisa_bon || 0)}
-                  value={payNominal || ""}
-                  onChange={(e) => setPayNominal(Number(e.target.value))}
+                  blankZero
+                  value={payNominal}
+                  onValueChange={setPayNominal}
+                  placeholder="0"
                   className="flex-1 px-3 py-1.5 border-2 border-border rounded font-bold bg-card"
                 />
                 <Button size="sm" disabled={submitting} onClick={handlePayDebt}>

@@ -149,7 +149,7 @@ export function TabLogInferensi({
           <h4 className="font-heading font-black text-2xl">
             {(akurasi.total_deteksi || 0).toLocaleString("id-ID")}
           </h4>
-          <p className="text-[11px] text-muted-fg">Panggilan inferensi kasir</p>
+          <p className="text-[11px] text-muted-fg">Deteksi AI pada transaksi dibayar</p>
         </div>
 
         <div className="p-4 rounded-lg border-2 border-fg bg-card shadow-pop-soft space-y-1">
@@ -196,7 +196,7 @@ export function TabLogInferensi({
               </h4>
             </div>
             <p className="text-[11px] text-muted-fg mt-0.5">
-              Klik <strong>+ Data Latih</strong> untuk langsung memasukkan cuplikan ke dataset terverifikasi (tanpa validasi ulang).
+              Hanya deteksi dari transaksi yang berhasil dibayar (checkout selesai) yang masuk ke log ini. Klik <strong>+ Data Latih</strong> untuk langsung memasukkan cuplikan ke dataset terverifikasi.
             </p>
           </div>
 

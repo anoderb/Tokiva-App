@@ -1,4 +1,5 @@
 import type { Produk } from "@/types/api";
+import type { AiCartTelemetry } from "../ai-vision/ai-vision-types";
 
 export type PosMode = "kasir" | "owner";
 export type PaymentMethod = "cash" | "qris" | "split" | "debt";
@@ -12,6 +13,7 @@ export interface CartItem {
   unitPrice: number;
   subtotal: number;
   metodeInput: "manual" | "barcode" | "ai_kamera";
+  aiTelemetry?: AiCartTelemetry;
 }
 
 export interface PendingCartOrder {

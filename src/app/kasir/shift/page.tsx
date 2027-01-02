@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { Button } from "@/components/ui/button";
 import { CashierHeader } from "@/components/layout/cashier-header";
 import { useToast } from "@/components/ui/toast";
@@ -418,10 +419,10 @@ export default function KasirShiftPage() {
         <div className="space-y-3 text-xs">
           <div>
             <label className="font-bold block mb-1">Modal Awal Laci Kasir (Rp) *</label>
-            <input
-              type="number"
+            <NumberInput
+              min={0}
               value={modalAwalInput}
-              onChange={(e) => setModalAwalInput(Number(e.target.value))}
+              onValueChange={setModalAwalInput}
               className="w-full px-3 py-2 border-2 border-border rounded font-bold text-sm bg-card"
             />
           </div>
@@ -479,10 +480,10 @@ export default function KasirShiftPage() {
 
           <div>
             <label className="font-bold block mb-1">Hitung Uang Fisik Aktual di Laci (Rp) *</label>
-            <input
-              type="number"
+            <NumberInput
+              min={0}
               value={uangFisikInput}
-              onChange={(e) => setUangFisikInput(Number(e.target.value))}
+              onValueChange={setUangFisikInput}
               className="w-full px-3 py-2 border-2 border-border rounded font-bold text-sm bg-card"
             />
             <div className="flex justify-between mt-1 text-[11px]">
@@ -544,10 +545,11 @@ export default function KasirShiftPage() {
           </div>
           <div>
             <label className="font-bold block mb-1">Nominal (Rp) *</label>
-            <input
-              type="number"
-              value={expenseNominal || ""}
-              onChange={(e) => setExpenseNominal(Number(e.target.value))}
+            <NumberInput
+              min={0}
+              blankZero
+              value={expenseNominal}
+              onValueChange={setExpenseNominal}
               placeholder="Contoh: 15000"
               className="w-full px-3 py-2 border-2 border-border rounded font-bold text-sm bg-card"
             />

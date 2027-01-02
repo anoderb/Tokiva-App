@@ -355,6 +355,8 @@ export interface AIModel {
     fallback_barcode_on_low: boolean;
     enable_hybrid_embedding?: boolean;
     embedding_min_similarity?: number;
+    min_margin?: number;
+    required_consecutive_hits?: number;
     updated_at?: string;
   } | null;
   model_family?: 'v1' | 'v2';

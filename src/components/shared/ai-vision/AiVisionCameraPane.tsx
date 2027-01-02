@@ -19,6 +19,7 @@ interface AiVisionCameraPaneProps {
   latencyMs: number;
   cooldownSec: number;
   highThreshold: number;
+  lockingProgress?: { name: string; hits: number; required: number } | null;
   alternativePicks: AiDetectionCandidate[];
   isAnalyzingManual: boolean;
   onRequestConsent: () => void;
@@ -50,6 +51,7 @@ export function AiVisionCameraPane({
   latencyMs,
   cooldownSec,
   highThreshold,
+  lockingProgress,
   alternativePicks,
   isAnalyzingManual,
   onRequestConsent,
@@ -117,6 +119,10 @@ export function AiVisionCameraPane({
               ) : scanFlash ? (
                 <span className="text-xs font-heading font-bold bg-emerald-600 text-white px-3 py-1 rounded-full shadow-pop-soft inline-flex items-center gap-1.5 animate-bounce">
                   <Check className="w-3.5 h-3.5" /> BEEP! +1 {justScannedName}
+                </span>
+              ) : lockingProgress ? (
+                <span className="text-[11px] font-bold bg-sky-900/90 text-sky-100 px-2.5 py-1 rounded-full border border-sky-400 shadow inline-flex items-center gap-1.5 animate-pulse">
+                  Mengunci objek ({lockingProgress.hits}/{lockingProgress.required}): {lockingProgress.name}
                 </span>
               ) : (
                 <span className="text-[10px] text-white/60 font-mono bg-black/60 px-2 py-0.5 rounded">

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/components/auth/auth-provider";
 import { operasionalService } from "@/lib/services/operasional.service";
@@ -213,12 +214,12 @@ export function BukuKasPanel() {
           </div>
           <div>
             <label className="font-bold block mb-1">Nominal (Rp) *</label>
-            <input
-              type="number"
+            <NumberInput
               required
               min={1}
-              value={nominal || ""}
-              onChange={(e) => setNominal(Number(e.target.value))}
+              blankZero
+              value={nominal}
+              onValueChange={setNominal}
               className="w-full px-3 py-2 border-2 border-border rounded font-bold text-sm bg-card"
             />
           </div>

@@ -4,6 +4,7 @@ import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { DatasetPhotoStudio, type DatasetPhotoItem } from "@/components/shared/dataset-photo-studio";
 import { ProductImage } from "@/components/shared/product-image";
 import { formatRupiah } from "@/lib/format";
@@ -148,19 +149,19 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
 
           <div>
             <label className="font-bold block mb-1">Harga Modal Dasar (Rp)</label>
-            <input type="number" value={formData.harga_modal} onChange={(e) => onChangeFormData((p) => ({ ...p, harga_modal: Number(e.target.value) }))} className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold" />
+            <NumberInput value={formData.harga_modal} onValueChange={(v) => onChangeFormData((p) => ({ ...p, harga_modal: v }))} placeholder="0" className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold" />
           </div>
           <div>
             <label className="font-bold block mb-1">Harga Jual Dasar (Rp) *</label>
-            <input type="number" required value={formData.harga_jual} onChange={(e) => onChangeFormData((p) => ({ ...p, harga_jual: Number(e.target.value) }))} className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold text-accent" />
+            <NumberInput required value={formData.harga_jual} onValueChange={(v) => onChangeFormData((p) => ({ ...p, harga_jual: v }))} placeholder="0" className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold text-accent" />
           </div>
           <div>
             <label className="font-bold block mb-1">Stok Saat Ini ({formData.satuan_dasar})</label>
-            <input type="number" value={formData.stok} onChange={(e) => onChangeFormData((p) => ({ ...p, stok: Number(e.target.value) }))} className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold" />
+            <NumberInput value={formData.stok} onValueChange={(v) => onChangeFormData((p) => ({ ...p, stok: v }))} placeholder="0" className="w-full px-3 py-2 border-2 border-border rounded bg-card font-bold" />
           </div>
           <div>
             <label className="font-bold block mb-1">Batas Minimum Peringatan Stok</label>
-            <input type="number" min={0} value={formData.stok_min} onChange={(e) => onChangeFormData((p) => ({ ...p, stok_min: Math.max(0, Number(e.target.value)) }))} className="w-full px-3 py-2 border-2 border-border rounded bg-card" />
+            <NumberInput min={0} clampOnBlur value={formData.stok_min} onValueChange={(v) => onChangeFormData((p) => ({ ...p, stok_min: v }))} placeholder="0" className="w-full px-3 py-2 border-2 border-border rounded bg-card" />
           </div>
         </div>
 
@@ -241,8 +242,8 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
             <input value={newSatuan.nama_satuan} onChange={(e) => onChangeNewSatuan((p) => ({ ...p, nama_satuan: e.target.value }))} placeholder="Nama (Dus/Renceng)" className="px-2.5 py-1.5 border border-border rounded bg-card" />
-            <input type="number" min={2} value={newSatuan.isi_konversi || ""} onChange={(e) => onChangeNewSatuan((p) => ({ ...p, isi_konversi: Number(e.target.value) }))} placeholder={`Isi (${formData.satuan_dasar})`} className="px-2.5 py-1.5 border border-border rounded bg-card" />
-            <input type="number" value={newSatuan.harga_jual || ""} onChange={(e) => onChangeNewSatuan((p) => ({ ...p, harga_jual: Number(e.target.value) }))} placeholder="Harga Jual Grosir" className="px-2.5 py-1.5 border border-border rounded bg-card" />
+            <NumberInput min={2} blankZero value={newSatuan.isi_konversi} onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, isi_konversi: v }))} placeholder={`Isi (${formData.satuan_dasar})`} className="px-2.5 py-1.5 border border-border rounded bg-card" />
+            <NumberInput blankZero value={newSatuan.harga_jual} onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, harga_jual: v }))} placeholder="Harga Jual Grosir" className="px-2.5 py-1.5 border border-border rounded bg-card" />
             <Button type="button" size="sm" variant="outline" onClick={props.onAddSatuan}>+ Satuan</Button>
           </div>
         </div>

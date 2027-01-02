@@ -4,6 +4,7 @@ import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import type { Pelanggan } from "@/types/api";
 import type { PendingCartOrder } from "./pos-types";
 import {
@@ -107,14 +108,10 @@ export function PosUtilityModals({
           <p className="text-muted-fg">Masukkan nominal uang modal awal di laci kasir untuk memulai shift.</p>
           <div>
             <label className="font-bold text-fg block mb-1">Modal Awal Laci (Rp):</label>
-            <input
-              type="number"
+            <NumberInput
               min={0}
               value={openShiftCashInput}
-              onChange={(e) => {
-                const val = e.target.value === "" ? 0 : Number(e.target.value);
-                onChangeOpenShiftCash(Number.isFinite(val) ? Math.max(0, val) : 0);
-              }}
+              onValueChange={(val) => onChangeOpenShiftCash(Math.max(0, val))}
               className="w-full px-3 py-2 border-2 border-border rounded font-bold text-sm bg-card"
             />
           </div>
@@ -158,14 +155,10 @@ export function PosUtilityModals({
             </div>
             <div>
               <label className="font-bold text-fg block mb-1">Plafon Limit Kas Bon (Rp)</label>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={newCustBatasBon}
-                onChange={(e) => {
-                  const val = e.target.value === "" ? 0 : Number(e.target.value);
-                  onChangeNewCustBatasBon(Number.isFinite(val) ? Math.max(0, val) : 0);
-                }}
+                onValueChange={(val) => onChangeNewCustBatasBon(Math.max(0, val))}
                 className="w-full px-3 py-2 border-2 border-border rounded text-xs font-bold bg-card outline-none focus:border-accent"
               />
             </div>
@@ -208,16 +201,13 @@ export function PosUtilityModals({
             </div>
             <div>
               <label className="font-bold text-fg block mb-1">Nominal Pembayaran (Rp) *</label>
-              <input
-                type="number"
+              <NumberInput
                 required
                 min={1}
                 max={Number(selectedCustomer.total_piutang || 0)}
-                value={debtPayAmount === 0 ? "" : debtPayAmount}
-                onChange={(e) => {
-                  const val = e.target.value === "" ? 0 : Number(e.target.value);
-                  onChangeDebtPayAmount(Number.isFinite(val) ? Math.max(0, val) : 0);
-                }}
+                blankZero
+                value={debtPayAmount}
+                onValueChange={(val) => onChangeDebtPayAmount(Math.max(0, val))}
                 className="w-full px-3 py-2 border-2 border-border rounded font-bold text-base bg-card outline-none focus:border-accent"
               />
               <div className="flex gap-1.5 flex-wrap mt-1.5">

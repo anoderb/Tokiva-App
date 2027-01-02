@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { useToast } from "@/components/ui/toast";
 import { ProductImage } from "@/components/shared/product-image";
 import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
@@ -827,12 +828,12 @@ export default function PersediaanPage() {
               <label className="font-bold block mb-1">
                 Jumlah Stok Fisik Aktual ({opnameTarget.satuan_dasar}) *
               </label>
-              <input
-                type="number"
+              <NumberInput
                 required
                 min={0}
                 value={stokFisik}
-                onChange={(e) => setStokFisik(Number(e.target.value))}
+                onValueChange={setStokFisik}
+                placeholder="0"
                 className="w-full px-3 py-2 border-2 border-border rounded-md font-bold text-base bg-card outline-none focus:border-accent"
               />
             </div>

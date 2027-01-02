@@ -33,7 +33,7 @@ const matcherMod = loadTsModule("src/components/shared/ai-vision/ai-vision-match
   return require(id);
 });
 
-const { runVisionPrediction } = matcherMod;
+const { runVisionPrediction, isAutoAddEligible } = matcherMod;
 
 function createTensor(values) {
   const arr = Float32Array.from(values);
@@ -197,41 +197,64 @@ test("WB-01: runVisionPrediction Basis Path Testing (5 Independent Paths)", asyn
   });
 });
 
-// Faithful state-machine evaluator matching useAiVisionScanner.ts lines 444-505
-function evaluateDetectionTick(state, candidates, now, highThreshold = 0.75, mediumThreshold = 0.25, cooldownMs = 2000) {
+// Faithful state-machine evaluator matching updated useAiVisionScanner.ts (multi-layer auto-add & deferred telemetry)
+function evaluateDetectionTick(
+  state,
+  candidates,
+  now,
+  highThreshold = 0.85,
+  mediumThreshold = 0.25,
+  cooldownMs = 2000,
+  minMarginPct = 20,
+  requiredConsecutiveHits = 3
+) {
   const top = candidates[0] || null;
   const isEmbeddingHit = top?.detectionMethod === "embedding";
-  const allowAutoAddTier1 = Boolean(top) && !isEmbeddingHit && top.confidence >= highThreshold * 100 && state.autoAdd;
+  const allowAutoAddTier1 = isAutoAddEligible(top, {
+    highThresholdPct: Math.max(80, highThreshold * 100),
+    minMarginPct,
+    autoAddEnabled: state.autoAdd,
+  });
 
   if (top && allowAutoAddTier1) {
     state.emptyFrameCount = 0;
-    state.consecutiveHits =
-      state.consecutiveHits.id === top.product.id
-        ? { id: top.product.id, count: state.consecutiveHits.count + 1 }
-        : { id: top.product.id, count: 1 };
     const isSameProduct = state.lastScannedId === top.product.id;
     const timeSinceLast = now - state.lastScannedTime;
 
     if (isSameProduct && timeSinceLast < cooldownMs) {
       state.cooldownSec = Math.max(0, Math.round((cooldownMs - timeSinceLast) / 100) / 10);
+      state.lockingProgress = null;
       return { action: "COOLDOWN_HOLD", path: "1-2-3-4-5-13" };
     }
-    if (state.consecutiveHits.count >= 2 || !isSameProduct) {
+
+    const nextCount =
+      state.consecutiveHits.id === top.product.id
+        ? state.consecutiveHits.count + 1
+        : 1;
+    state.consecutiveHits = { id: top.product.id, count: nextCount };
+
+    if (nextCount >= requiredConsecutiveHits) {
       state.lastScannedId = top.product.id;
       state.lastScannedTime = now;
       state.cooldownSec = 0;
+      state.lockingProgress = null;
       state.consecutiveHits = { id: top.product.id, count: 0 };
       state.alternativePicks = [];
-      state.loggedScans.push({ productId: top.product.id, confidence: top.confidence, accepted: true });
-      return { action: "AUTO_ADD_AND_LOG", path: "1-2-3-4-5-6-7-13" };
+      state.queuedCartTelemetry.push({ productId: top.product.id, confidence: top.confidence, accepted: true });
+      return { action: "AUTO_ADD_AND_QUEUE_TELEMETRY", path: "1-2-3-4-5-6-7-13" };
     }
-    return { action: "WAIT_SECOND_FRAME", path: "1-2-3-4-5-6-13" };
+    state.lockingProgress = { name: top.product.nama, hits: nextCount, required: requiredConsecutiveHits };
+    return { action: "LOCKING_FRAMES", path: "1-2-3-4-5-6-13" };
   }
   if (top && (isEmbeddingHit || top.confidence >= mediumThreshold * 100)) {
+    state.consecutiveHits = { id: "", count: 0 };
+    state.lockingProgress = null;
     state.alternativePicks = candidates.slice(0, 3);
     state.cooldownSec = 0;
     return { action: "SHOW_CANDIDATES", path: "1-2-3-8-9-13" };
   }
+  state.consecutiveHits = { id: "", count: 0 };
+  state.lockingProgress = null;
   state.alternativePicks = [];
   state.emptyFrameCount += 1;
   if (state.emptyFrameCount >= 2) {
@@ -243,7 +266,7 @@ function evaluateDetectionTick(state, candidates, now, highThreshold = 0.75, med
   return { action: "IGNORE_EMPTY_FRAME_1", path: "1-2-3-8-10-11-13" };
 }
 
-test("WB-02: Evaluasi Keyakinan, Cooldown & Log Inferensi (6 Independent Paths)", async (t) => {
+test("WB-02: Evaluasi Keyakinan Berlapis, Cooldown & Antrean Telemetri (6 Independent Paths + Guards)", async (t) => {
   const mkState = (overrides = {}) => ({
     autoAdd: true,
     emptyFrameCount: 0,
@@ -251,12 +274,39 @@ test("WB-02: Evaluasi Keyakinan, Cooldown & Log Inferensi (6 Independent Paths)"
     lastScannedId: null,
     lastScannedTime: 0,
     cooldownSec: 0,
+    lockingProgress: null,
     alternativePicks: [],
-    loggedScans: [],
+    queuedCartTelemetry: [],
     ...overrides,
   });
 
-  const hiCand = [{ product: sampleProducts[0], confidence: 91.5, classLabel: "indomie-goreng", detectionMethod: "softmax" }];
+  const hiCand = [{
+    product: sampleProducts[0],
+    confidence: 91.5,
+    classLabel: "indomie-goreng",
+    detectionMethod: "softmax",
+    confidenceMargin: 45,
+    centroidSimilarity: 0.88,
+    centroidMinSim: 0.78,
+  }];
+  const ambiguousHiCand = [{
+    product: sampleProducts[0],
+    confidence: 86.0,
+    classLabel: "indomie-goreng",
+    detectionMethod: "softmax",
+    confidenceMargin: 12, // Top-1 vs Top-2 selisih < 20%
+    centroidSimilarity: 0.88,
+    centroidMinSim: 0.78,
+  }];
+  const oodHiCand = [{
+    product: sampleProducts[0],
+    confidence: 89.0,
+    classLabel: "indomie-goreng",
+    detectionMethod: "softmax",
+    confidenceMargin: 40,
+    centroidSimilarity: 0.52, // Jauh dari centroid terlatih (< 0.75)
+    centroidMinSim: 0.78,
+  }];
   const medCand = [{ product: sampleProducts[1], confidence: 52.0, classLabel: "teh-pucuk-350ml", detectionMethod: "softmax" }];
   const lowCand = [{ product: sampleProducts[1], confidence: 12.0, classLabel: "teh-pucuk-350ml", detectionMethod: "softmax" }];
 
@@ -268,29 +318,40 @@ test("WB-02: Evaluasi Keyakinan, Cooldown & Log Inferensi (6 Independent Paths)"
     assert.ok(st.cooldownSec > 0);
   });
 
-  await t.test("Jalur 2 (1-2-3-4-5-6-13): Tier-1 produk sama cooldown selesai frame ke-1 -> tunggu frame ke-2", () => {
-    const st = mkState({ lastScannedId: "prod-1", lastScannedTime: 1000, consecutiveHits: { id: "", count: 0 } });
-    const out = evaluateDetectionTick(st, hiCand, 4000);
-    assert.equal(out.action, "WAIT_SECOND_FRAME");
-    assert.equal(out.path, "1-2-3-4-5-6-13");
+  await t.test("Jalur 2 (1-2-3-4-5-6-13): Tier-1 produk baru frame ke-1 & ke-2 -> mengunci (tidak lagi auto-add 1 frame)", () => {
+    const st = mkState({ lastScannedId: null });
+    const out1 = evaluateDetectionTick(st, hiCand, 4000);
+    assert.equal(out1.action, "LOCKING_FRAMES");
+    assert.equal(out1.path, "1-2-3-4-5-6-13");
     assert.equal(st.consecutiveHits.count, 1);
+    assert.equal(st.lockingProgress?.hits, 1);
+
+    const out2 = evaluateDetectionTick(st, hiCand, 4300);
+    assert.equal(out2.action, "LOCKING_FRAMES");
+    assert.equal(st.consecutiveHits.count, 2);
+    assert.equal(st.queuedCartTelemetry.length, 0);
   });
 
-  await t.test("Jalur 3 (1-2-3-4-5-6-7-13): Tier-1 produk baru atau hits>=2 -> auto-add & catat log", () => {
-    const st = mkState({ lastScannedId: null });
-    const out = evaluateDetectionTick(st, hiCand, 4000);
-    assert.equal(out.action, "AUTO_ADD_AND_LOG");
+  await t.test("Jalur 3 (1-2-3-4-5-6-7-13): Tier-1 terkonfirmasi >= 3 frame -> auto-add & antre telemetri (belum kirim ke log)", () => {
+    const st = mkState({ lastScannedId: null, consecutiveHits: { id: "prod-1", count: 2 } });
+    const out = evaluateDetectionTick(st, hiCand, 4600);
+    assert.equal(out.action, "AUTO_ADD_AND_QUEUE_TELEMETRY");
     assert.equal(out.path, "1-2-3-4-5-6-7-13");
-    assert.equal(st.loggedScans.length, 1);
+    assert.equal(st.queuedCartTelemetry.length, 1);
     assert.equal(st.lastScannedId, "prod-1");
   });
 
-  await t.test("Jalur 4 (1-2-3-8-9-13): Tier-2 medium confidence -> tampilkan 3 kandidat manual", () => {
+  await t.test("Jalur 4 (1-2-3-8-9-13): Tier-2 medium confidence / margin sempit / OOD -> tampilkan kandidat manual", () => {
     const st = mkState();
-    const out = evaluateDetectionTick(st, medCand, 4500);
-    assert.equal(out.action, "SHOW_CANDIDATES");
-    assert.equal(out.path, "1-2-3-8-9-13");
-    assert.equal(st.alternativePicks.length, 1);
+    const outMed = evaluateDetectionTick(st, medCand, 4500);
+    assert.equal(outMed.action, "SHOW_CANDIDATES");
+    assert.equal(outMed.path, "1-2-3-8-9-13");
+
+    const outAmb = evaluateDetectionTick(mkState(), ambiguousHiCand, 4600);
+    assert.equal(outAmb.action, "SHOW_CANDIDATES");
+
+    const outOod = evaluateDetectionTick(mkState(), oodHiCand, 4700);
+    assert.equal(outOod.action, "SHOW_CANDIDATES");
   });
 
   await t.test("Jalur 5 (1-2-3-8-10-11-13): Confidence < 25% frame kosong ke-1 -> bersihkan alternatif saja", () => {

@@ -1,4 +1,5 @@
 import { api } from '../api';
+import type { AiCartTelemetry } from '@/components/shared/ai-vision/ai-vision-types';
 import type {
   Kategori,
   Pelanggan,
@@ -24,6 +25,7 @@ export interface CheckoutPayload {
   alokasi_bayar_bon?: number;
   jatuh_tempo_bon?: string;
   catatan?: string;
+  ai_logs?: AiCartTelemetry[];
   items: Array<{
     produk_id: string;
     satuan_id?: string | null;

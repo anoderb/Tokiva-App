@@ -5,6 +5,7 @@ import { posService } from "@/lib/services/pos.service";
 import { shiftService } from "@/lib/services/shift.service";
 import type { ReceiptData } from "@/components/shared/thermal-receipt-modal";
 import type { Kategori, Pelanggan, Produk, ProdukSatuan, ShiftKasir } from "@/types/api";
+import type { AiCartTelemetry } from "../ai-vision/ai-vision-types";
 import type { CartItem, PaymentMethod, PendingCartOrder, PosMode } from "./pos-types";
 import {
   buildCheckoutReceiptData,
@@ -34,6 +35,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
   const [openShiftCashInput, setOpenShiftCashInput] = useState(200000);
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [discardedAiLogs, setDiscardedAiLogs] = useState<AiCartTelemetry[]>([]);
   const [mobileTab, setMobileTab] = useState<"katalog" | "keranjang" | "riwayat">("katalog");
   const [txRefreshSignal, setTxRefreshSignal] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
@@ -166,7 +168,8 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
     product: Produk,
     targetUnit: ProdukSatuan | "base" = "base",
     qtyToAdd = 1,
-    metodeInput: "manual" | "barcode" | "ai_kamera" = "manual"
+    metodeInput: "manual" | "barcode" | "ai_kamera" = "manual",
+    aiTelemetry?: AiCartTelemetry
   ) => {
     const unitName = targetUnit === "base" ? product.satuan_dasar : targetUnit.nama_satuan;
     const multiplier = targetUnit === "base" ? 1 : Number(targetUnit.isi_konversi || 1);
@@ -185,16 +188,39 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
       if (existingIndex > -1) {
         const updated = [...prevCart];
         const newQty = updated[existingIndex].qty + qtyToAdd;
-        updated[existingIndex] = { ...updated[existingIndex], qty: newQty, subtotal: newQty * unitPrice, metodeInput };
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          qty: newQty,
+          subtotal: newQty * unitPrice,
+          metodeInput,
+          aiTelemetry: aiTelemetry ?? updated[existingIndex].aiTelemetry,
+        };
         return updated;
       }
-      return [...prevCart, { cartItemId, product, qty: qtyToAdd, selectedUnit: unitName, multiplier, unitPrice, subtotal: qtyToAdd * unitPrice, metodeInput }];
+      return [...prevCart, { cartItemId, product, qty: qtyToAdd, selectedUnit: unitName, multiplier, unitPrice, subtotal: qtyToAdd * unitPrice, metodeInput, aiTelemetry }];
     });
     toast.success(`+${qtyToAdd} ${unitName} "${product.nama}" (Rp${unitPrice.toLocaleString("id-ID")}) masuk keranjang.`);
   };
 
-  const updateCartQty = (cartItemId: string, newQty: number) => {
+  const updateCartQty = (cartItemId: string, newQty: number, options?: { skipDiscardLog?: boolean }) => {
     if (newQty <= 0) {
+      const removed = cart.find((item) => item.cartItemId === cartItemId);
+      if (removed?.metodeInput === "ai_kamera" && removed.aiTelemetry && !options?.skipDiscardLog) {
+        const discardEntry: AiCartTelemetry = {
+          ...removed.aiTelemetry,
+          diterima_kasir: false,
+          butuh_koreksi: true,
+        };
+        setDiscardedAiLogs((prev) => {
+          const alreadyTracked = prev.some(
+            (x) =>
+              x.prediksi_kelas_id === discardEntry.prediksi_kelas_id &&
+              x.produk_id_asli === discardEntry.produk_id_asli &&
+              x.butuh_koreksi === true
+          );
+          return alreadyTracked ? prev : [...prev, discardEntry];
+        });
+      }
       setCart((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
       return;
     }
@@ -451,6 +477,13 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
       const bayarTunai = paymentMethod === "cash" ? Number(cashReceived) : paymentMethod === "split" ? Number(splitCashAmount) : paymentMethod === "debt" ? Number(debtDownPayment) : 0;
       const bayarQris = paymentMethod === "qris" ? Number(cartGrandTotal) : paymentMethod === "split" ? Math.max(0, Number(cartGrandTotal) - Number(splitCashAmount)) : 0;
 
+      const checkoutAiLogs: AiCartTelemetry[] = [
+        ...cart
+          .filter((c) => Boolean(c.aiTelemetry))
+          .map((c) => c.aiTelemetry!),
+        ...discardedAiLogs,
+      ];
+
       const createdTx = await posService.checkout({
         shift_id: activeShift?.id || null,
         pelanggan_id: selectedCustomerId !== "umum" ? selectedCustomerId : null,
@@ -475,6 +508,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
           diskon_item: 0,
           metode_input: c.metodeInput,
         })),
+        ai_logs: checkoutAiLogs.length > 0 ? checkoutAiLogs : undefined,
       });
 
       const receipt = buildCheckoutReceiptData({
@@ -486,6 +520,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
       setIsPaymentModalOpen(false);
       setPaymentStep("form");
       setCart([]);
+      setDiscardedAiLogs([]);
       setIsReceiptModalOpen(true);
       toast.success(`Transaksi ${receipt.id} berhasil disimpan!`);
       setTxRefreshSignal((v) => v + 1);
@@ -565,6 +600,7 @@ export function usePosTerminal({ mode, cashierNameProp }: { mode: PosMode; cashi
 
   const clearCart = () => {
     setCart([]);
+    setDiscardedAiLogs([]);
     setIsClearCartModalOpen(false);
     toast.info("Keranjang belanja telah dikosongkan.");
   };

@@ -4,6 +4,7 @@ import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import type { Kulakan } from "@/types/api";
 import type { ReturRowItem } from "./pembelian-types";
@@ -86,15 +87,16 @@ export function PembelianReturModal({
                       <td className="p-2 text-center font-mono">{it.jumlah_beli} {it.nama_satuan}</td>
                       <td className="p-2 text-right font-mono">{formatRupiah(it.harga_satuan)}</td>
                       <td className="p-2 text-center">
-                        <input
-                          type="number"
+                        <NumberInput
                           min={0}
                           max={it.jumlah_beli}
                           step="any"
-                          value={it.jumlah_retur === 0 ? "" : it.jumlah_retur}
+                          blankZero
+                          clampOnBlur
+                          value={it.jumlah_retur}
                           placeholder="0"
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.min(it.jumlah_beli, Number(e.target.value) || 0));
+                          onValueChange={(v) => {
+                            const val = Math.max(0, Math.min(it.jumlah_beli, v));
                             onChangeReturItems((prev) => prev.map((row, rIdx) => (rIdx === idx ? { ...row, jumlah_retur: val } : row)));
                           }}
                           className="w-20 px-2 py-1 border-2 border-border rounded text-center font-mono font-bold bg-card focus:border-accent outline-none"

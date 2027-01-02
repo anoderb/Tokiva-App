@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import type { Pelanggan } from "@/types/api";
 import type { PaymentMethod } from "./pos-types";
 import { PosPaymentQrView, PosQrZoomModal } from "./pos-payment-qr";
@@ -129,14 +130,11 @@ export function PosPaymentModal(props: PosPaymentModalProps) {
             {paymentMethod === "cash" && (
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-muted-fg">Uang Tunai Diterima (Rp):</label>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
-                  value={cashReceived === 0 ? "" : cashReceived}
-                  onChange={(e) => {
-                    const val = e.target.value === "" ? 0 : Number(e.target.value);
-                    onChangeCashReceived(Number.isFinite(val) ? Math.max(0, val) : 0);
-                  }}
+                  blankZero
+                  value={cashReceived}
+                  onValueChange={(val) => onChangeCashReceived(Math.max(0, val))}
                   placeholder="0"
                   className="w-full px-3 py-2 bg-card border-2 border-border rounded text-base font-bold outline-none focus:border-accent"
                 />
@@ -179,15 +177,12 @@ export function PosPaymentModal(props: PosPaymentModalProps) {
                       <div className="space-y-2 pt-1 border-t border-amber-200 dark:border-amber-800">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] text-muted-fg whitespace-nowrap">Nominal Potong Bon:</span>
-                          <input
-                            type="number"
+                          <NumberInput
                             min={0}
                             max={Math.min(cashReceived, totalPiutang)}
-                            value={debtAllocatedAmount || ""}
-                            onChange={(e) => {
-                              const val = e.target.value === "" ? 0 : Number(e.target.value);
-                              onChangeDebtAllocated(Number.isFinite(val) ? Math.max(0, val) : 0);
-                            }}
+                            blankZero
+                            value={debtAllocatedAmount}
+                            onValueChange={(val) => onChangeDebtAllocated(Math.max(0, val))}
                             className="w-full px-2 py-1 bg-card border border-border rounded font-bold text-xs"
                           />
                           <button
@@ -260,14 +255,11 @@ export function PosPaymentModal(props: PosPaymentModalProps) {
               <div className="flex flex-col gap-2.5 text-xs">
                 <div>
                   <label className="font-bold text-muted-fg block mb-1">1. Porsi Uang Tunai Diterima (Rp):</label>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
-                    value={splitCashAmount || ""}
-                    onChange={(e) => {
-                      const val = e.target.value === "" ? 0 : Number(e.target.value);
-                      onChangeSplitCash(Number.isFinite(val) ? Math.max(0, val) : 0);
-                    }}
+                    blankZero
+                    value={splitCashAmount}
+                    onValueChange={(val) => onChangeSplitCash(Math.max(0, val))}
                     className="w-full px-3 py-2 bg-card border-2 border-border rounded font-bold text-sm outline-none focus:border-accent"
                   />
                 </div>
@@ -288,15 +280,12 @@ export function PosPaymentModal(props: PosPaymentModalProps) {
                 </div>
                 <div>
                   <label className="font-bold text-muted-fg">Uang Muka / DP Tunai (Opsional):</label>
-                  <input
-                    type="number"
+                  <NumberInput
                     min={0}
                     max={cartGrandTotal}
-                    value={debtDownPayment || ""}
-                    onChange={(e) => {
-                      const val = e.target.value === "" ? 0 : Number(e.target.value);
-                      onChangeDebtDownPayment(Number.isFinite(val) ? Math.max(0, val) : 0);
-                    }}
+                    blankZero
+                    value={debtDownPayment}
+                    onValueChange={(val) => onChangeDebtDownPayment(Math.max(0, val))}
                     className="w-full px-2 py-1.5 bg-card border-2 border-border rounded font-bold"
                   />
                 </div>

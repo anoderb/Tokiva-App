@@ -3,6 +3,7 @@
 import type React from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { BarcodeScannerModal } from "@/components/shared/barcode-scanner-modal";
 import { DatasetPhotoStudio, type DatasetPhotoItem } from "@/components/shared/dataset-photo-studio";
 import type { AIKelas } from "@/types/api";
@@ -132,7 +133,7 @@ export function DatasetModals({
               </div>
               <div>
                 <label className="block text-[11px] font-bold mb-1">Target Kuota Foto</label>
-                <input type="number" min="20" max="1000" value={formTargetFoto} onChange={(e) => onChangeFormTargetFoto(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card font-mono text-xs focus:outline-none" />
+                <NumberInput min={20} max={1000} emptyValue={20} clampOnBlur value={formTargetFoto} onValueChange={onChangeFormTargetFoto} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card font-mono text-xs focus:outline-none" />
               </div>
             </div>
           )}
@@ -173,7 +174,7 @@ export function DatasetModals({
           </div>
           <div>
             <label className="block text-[11px] font-bold mb-1">Target Kuota Citra</label>
-            <input type="number" min="20" max="1000" value={editTargetInput} onChange={(e) => onChangeEditTarget(Number(e.target.value))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card font-mono text-xs focus:outline-none" />
+            <NumberInput min={20} max={1000} emptyValue={20} clampOnBlur value={editTargetInput} onValueChange={onChangeEditTarget} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card font-mono text-xs focus:outline-none" />
           </div>
           <div className="pt-3 border-t border-border flex justify-end gap-2">
             <Button variant="outline" onClick={onCloseEditModal}>Batal</Button>

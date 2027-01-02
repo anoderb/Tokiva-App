@@ -22,11 +22,12 @@ import {
 import type { AIKelas, AIKelasEmbedding, AIModel, Produk, ProdukSatuan } from "@/types/api";
 import {
   COOLDOWN_SAME_ITEM_MS,
+  type AiCartTelemetry,
   type AiDetectionCandidate,
   type AiVisionModalProps,
   type SessionScanItem,
 } from "./ai-vision-types";
-import { runVisionPrediction } from "./ai-vision-matcher";
+import { isAutoAddEligible, runVisionPrediction } from "./ai-vision-matcher";
 
 /** Hook manajemen model TFJS, izin & stream kamera, loop deteksi kontinu, dan sesi keranjang AI */
 export function useAiVisionScanner({
@@ -52,6 +53,11 @@ export function useAiVisionScanner({
   const [liveCandidate, setLiveCandidate] = useState<AiDetectionCandidate | null>(null);
   const [latencyMs, setLatencyMs] = useState(0);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [lockingProgress, setLockingProgress] = useState<{
+    name: string;
+    hits: number;
+    required: number;
+  } | null>(null);
 
   const [sessionScans, setSessionScans] = useState<SessionScanItem[]>([]);
   const [alternativePicks, setAlternativePicks] = useState<AiDetectionCandidate[]>([]);
@@ -104,8 +110,13 @@ export function useAiVisionScanner({
     };
   }, []);
 
-  const highThreshold = (modelMeta?.threshold_config?.high_threshold ?? 75) / 100;
+  const highThreshold = (modelMeta?.threshold_config?.high_threshold ?? 85) / 100;
   const mediumThreshold = (modelMeta?.threshold_config?.medium_threshold ?? 25) / 100;
+  const minMarginPct = modelMeta?.threshold_config?.min_margin ?? 20;
+  const requiredConsecutiveHits = Math.max(
+    2,
+    Math.min(5, modelMeta?.threshold_config?.required_consecutive_hits ?? 3)
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -116,6 +127,7 @@ export function useAiVisionScanner({
     setCorrectingItem(null);
     setCorrectionSearch("");
     setCooldownSec(0);
+    setLockingProgress(null);
     setJustScannedName(null);
     lastScannedIdRef.current = null;
     lastScannedTimeRef.current = 0;
@@ -381,12 +393,32 @@ export function useAiVisionScanner({
         setScanFlash(false);
       }, 500);
 
-      onSelectProductRef.current(product, targetUnit, "ai_kamera");
       const snapshotDataUrl = correctionMeta?.snapshotOverride !== undefined ? correctionMeta.snapshotOverride : captureCameraSnapshot();
       const resolvedKelasId = kelasId || product.ai_kelas_id || (product as any).ai_kelas?.id || undefined;
       const unitName = targetUnit === "base" ? product.satuan_dasar : targetUnit.nama_satuan;
       const unitPrice = targetUnit === "base" ? Number(product.harga_jual) : Number(targetUnit.harga_jual);
       const cartItemId = `${product.id}-${unitName}`;
+
+      const isCorrection = Boolean(correctionMeta?.isCorrection);
+      const loggedKelasId = isCorrection ? correctionMeta?.predictedKelasId || resolvedKelasId : resolvedKelasId;
+      const rawScore = isCorrection ? correctionMeta?.predictedConfidence ?? confidence : confidence;
+      const normalizedConfidence = rawScore > 1 ? Number((rawScore / 100).toFixed(4)) : Number(rawScore.toFixed(4));
+
+      const aiTelemetry: AiCartTelemetry | undefined =
+        !correctionMeta?.skipLog && loggedKelasId
+          ? {
+              versi_model: modelMetaRef.current?.versi || "v1.2.20260912",
+              prediksi_kelas_id: loggedKelasId,
+              skor_yakin: normalizedConfidence,
+              diterima_kasir: !isCorrection,
+              produk_id_asli: product.id,
+              butuh_koreksi: isCorrection,
+              metode_deteksi: correctionMeta?.detectionMethod || "softmax",
+              foto_cuplikan: snapshotDataUrl,
+            }
+          : undefined;
+
+      onSelectProductRef.current(product, targetUnit, "ai_kamera", aiTelemetry);
 
       setSessionScans((prev) => {
         const existingIdx = prev.findIndex((s) => s.cartItemId === cartItemId);
@@ -407,26 +439,6 @@ export function useAiVisionScanner({
           ...prev,
         ];
       });
-
-      if (correctionMeta?.skipLog) return;
-      const isCorrection = Boolean(correctionMeta?.isCorrection);
-      const loggedKelasId = isCorrection ? correctionMeta?.predictedKelasId || resolvedKelasId : resolvedKelasId;
-      const rawScore = isCorrection ? correctionMeta?.predictedConfidence ?? confidence : confidence;
-      if (loggedKelasId) {
-        const normalizedConfidence = rawScore > 1 ? Number((rawScore / 100).toFixed(4)) : Number(rawScore.toFixed(4));
-        aiService
-          .catatLogInferensi({
-            versi_model: modelMetaRef.current?.versi || "v1.2.20260912",
-            prediksi_kelas_id: loggedKelasId,
-            skor_yakin: normalizedConfidence,
-            diterima_kasir: !isCorrection,
-            produk_id_asli: product.id,
-            butuh_koreksi: isCorrection,
-            metode_deteksi: correctionMeta?.detectionMethod || "softmax",
-            foto_cuplikan: snapshotDataUrl,
-          })
-          .catch((err) => console.error("Gagal mencatat log inferensi POS:", err));
-      }
     },
     [captureCameraSnapshot]
   );
@@ -464,43 +476,58 @@ export function useAiVisionScanner({
             setLiveCandidate(top);
             const now = Date.now();
             const isEmbeddingHit = top?.detectionMethod === "embedding";
-            const allowAutoAddTier1 =
-              Boolean(top) &&
-              !isEmbeddingHit &&
-              top.confidence >= highThreshold * 100 &&
-              (modelMetaRef.current?.threshold_config?.auto_add_high_confidence ?? true);
+            const allowAutoAddTier1 = isAutoAddEligible(top, {
+              highThresholdPct: Math.max(80, highThreshold * 100),
+              minMarginPct,
+              autoAddEnabled: modelMetaRef.current?.threshold_config?.auto_add_high_confidence ?? true,
+            });
 
             if (top && allowAutoAddTier1) {
               emptyFrameCountRef.current = 0;
-              consecutiveHitsRef.current =
-                consecutiveHitsRef.current.id === top.product.id
-                  ? { id: top.product.id, count: consecutiveHitsRef.current.count + 1 }
-                  : { id: top.product.id, count: 1 };
               const isSameProduct = lastScannedIdRef.current === top.product.id;
               const timeSinceLast = now - lastScannedTimeRef.current;
 
               if (isSameProduct && timeSinceLast < COOLDOWN_SAME_ITEM_MS) {
                 setCooldownSec(Math.max(0, Math.round((COOLDOWN_SAME_ITEM_MS - timeSinceLast) / 100) / 10));
-              } else if (consecutiveHitsRef.current.count >= 2 || !isSameProduct) {
-                lastScannedIdRef.current = top.product.id;
-                lastScannedTimeRef.current = now;
-                setCooldownSec(0);
-                consecutiveHitsRef.current = { id: top.product.id, count: 0 };
-                setAlternativePicks([]);
-                triggerSuccessfulScan(top.product, top.confidence, top.classLabel, top.kelasId, "base", {
-                  detectionMethod: "softmax",
-                });
+                setLockingProgress(null);
+              } else {
+                const nextCount =
+                  consecutiveHitsRef.current.id === top.product.id
+                    ? consecutiveHitsRef.current.count + 1
+                    : 1;
+                consecutiveHitsRef.current = { id: top.product.id, count: nextCount };
+
+                if (nextCount >= requiredConsecutiveHits) {
+                  lastScannedIdRef.current = top.product.id;
+                  lastScannedTimeRef.current = now;
+                  setCooldownSec(0);
+                  setLockingProgress(null);
+                  consecutiveHitsRef.current = { id: top.product.id, count: 0 };
+                  setAlternativePicks([]);
+                  triggerSuccessfulScan(top.product, top.confidence, top.classLabel, top.kelasId, "base", {
+                    detectionMethod: "softmax",
+                  });
+                } else {
+                  setLockingProgress({
+                    name: top.product.nama,
+                    hits: nextCount,
+                    required: requiredConsecutiveHits,
+                  });
+                }
               }
             } else if (top && (isEmbeddingHit || top.confidence >= mediumThreshold * 100)) {
+              consecutiveHitsRef.current = { id: "", count: 0 };
+              setLockingProgress(null);
               setAlternativePicks(res.candidates.slice(0, 3));
               setCooldownSec(0);
             } else {
+              consecutiveHitsRef.current = { id: "", count: 0 };
+              setLockingProgress(null);
               setAlternativePicks([]);
               emptyFrameCountRef.current += 1;
               if (emptyFrameCountRef.current >= 2) {
                 lastScannedIdRef.current = null;
                 setCooldownSec(0);
-                consecutiveHitsRef.current = { id: "", count: 0 };
               }
             }
           }
@@ -516,7 +543,7 @@ export function useAiVisionScanner({
       isSubscribed = false;
       if (timer) clearTimeout(timer);
     };
-  }, [open, camStatus, modelReady, highThreshold, mediumThreshold, triggerSuccessfulScan]);
+  }, [open, camStatus, modelReady, highThreshold, mediumThreshold, minMarginPct, requiredConsecutiveHits, triggerSuccessfulScan]);
 
   const handleIncrementItem = useCallback(
     (item: SessionScanItem) => {
@@ -528,11 +555,15 @@ export function useAiVisionScanner({
   );
 
   const handleDecrementItem = useCallback(
-    (item: SessionScanItem) => {
+    (item: SessionScanItem, options?: { skipDiscardLog?: boolean }) => {
       setSessionScans((prev) => prev.map((s) => (s.cartItemId === item.cartItemId ? { ...s, qty: s.qty - 1 } : s)).filter((s) => s.qty > 0));
       if (onUpdateCartQty) {
         const cartMatch = cart.find((c: any) => c.cartItemId === item.cartItemId);
-        onUpdateCartQty(item.cartItemId, Math.max(0, cartMatch ? Number(cartMatch.qty) - 1 : item.qty - 1));
+        onUpdateCartQty(
+          item.cartItemId,
+          Math.max(0, cartMatch ? Number(cartMatch.qty) - 1 : item.qty - 1),
+          options
+        );
       }
     },
     [cart, onUpdateCartQty]
@@ -540,7 +571,7 @@ export function useAiVisionScanner({
 
   const handleApplyCorrection = useCallback(
     (wrongItem: SessionScanItem, trueProduct: Produk) => {
-      handleDecrementItem(wrongItem);
+      handleDecrementItem(wrongItem, { skipDiscardLog: true });
       const snapshot = wrongItem.snapshot || captureCameraSnapshot();
       triggerSuccessfulScan(trueProduct, wrongItem.confidence, trueProduct.nama, trueProduct.ai_kelas_id || undefined, "base", {
         isCorrection: true,
@@ -618,7 +649,7 @@ export function useAiVisionScanner({
 
   return {
     modelMeta, loadingModel, modelReady, camStatus, camError, isCamDenied, videoDevices, errorMsg,
-    isMuted, setIsMuted, scanFlash, justScannedName, liveCandidate, latencyMs, cooldownSec,
+    isMuted, setIsMuted, scanFlash, justScannedName, liveCandidate, latencyMs, cooldownSec, lockingProgress,
     sessionScans, alternativePicks, correctingItem, setCorrectingItem, correctionSearch, setCorrectionSearch,
     isAnalyzingManual, highThreshold, videoRef, canvasRef, selectedDeviceIdxRef,
     activateCamera, handleSwitchCamera, triggerSuccessfulScan, handleIncrementItem, handleDecrementItem,

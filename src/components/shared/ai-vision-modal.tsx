@@ -95,6 +95,7 @@ export function AiVisionModal({
                   latencyMs={vm.latencyMs}
                   cooldownSec={vm.cooldownSec}
                   highThreshold={vm.highThreshold}
+                  lockingProgress={vm.lockingProgress}
                   alternativePicks={vm.alternativePicks}
                   isAnalyzingManual={vm.isAnalyzingManual}
                   onRequestConsent={() => vm.activateCamera(vm.selectedDeviceIdxRef.current, true)}

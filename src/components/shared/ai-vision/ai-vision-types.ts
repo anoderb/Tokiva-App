@@ -1,4 +1,15 @@
-import type { AIKelas, Produk, ProdukSatuan } from "@/types/api";
+import type { Produk, ProdukSatuan } from "@/types/api";
+
+export interface AiCartTelemetry {
+  versi_model: string;
+  prediksi_kelas_id: string;
+  skor_yakin: number;
+  diterima_kasir: boolean;
+  produk_id_asli: string;
+  butuh_koreksi: boolean;
+  metode_deteksi: "softmax" | "embedding";
+  foto_cuplikan?: string | null;
+}
 
 export interface AiDetectionCandidate {
   product: Produk;
@@ -6,6 +17,9 @@ export interface AiDetectionCandidate {
   classLabel: string;
   kelasId?: string;
   detectionMethod?: "softmax" | "embedding";
+  confidenceMargin?: number;
+  centroidSimilarity?: number | null;
+  centroidMinSim?: number | null;
 }
 
 export interface SessionScanItem {
@@ -29,9 +43,10 @@ export interface AiVisionModalProps {
   onSelectProduct: (
     product: Produk,
     selectedUnit?: ProdukSatuan | "base",
-    metodeInput?: "ai_kamera"
+    metodeInput?: "ai_kamera",
+    aiTelemetry?: AiCartTelemetry
   ) => void;
-  onUpdateCartQty?: (cartItemId: string, newQty: number) => void;
+  onUpdateCartQty?: (cartItemId: string, newQty: number, options?: { skipDiscardLog?: boolean }) => void;
   cart?: any[];
 }
 

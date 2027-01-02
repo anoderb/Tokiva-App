@@ -1,6 +1,32 @@
 import { api } from '../api';
 import type { AIKelas, AIKelasEmbedding, AIModel, AISampel, PaginatedResponse } from '@/types/api';
 
+export interface SampelKelasSummaryItem {
+  kelas_id: string | null;
+  kode_kelas: string | null;
+  nama: string;
+  kategori: string | null;
+  total_sampel: number;
+  menunggu_count: number;
+  terverifikasi_count: number;
+  owner_count: number;
+  kasir_count: number;
+  admin_count: number;
+  sumber_list: string[];
+  latest_dibuat_pada: string | null;
+  thumbnail_url: string | null;
+}
+
+export interface SampelKelasSummaryResponse {
+  items: SampelKelasSummaryItem[];
+  summary: {
+    total_kelas: number;
+    total_sampel: number;
+    total_menunggu: number;
+    total_terverifikasi: number;
+  };
+}
+
 export interface AutomationDatasetSyncConfig {
   enabled: boolean;
   mode: 'daily' | 'interval';
@@ -465,6 +491,20 @@ export const aiService = {
     prefix: 'owner' | 'admin' = 'admin'
   ): Promise<PaginatedResponse<AISampel>> {
     return api.get<PaginatedResponse<AISampel>>(`/${prefix}/ai/sampel`, params);
+  },
+
+  getSampelGroupSummary(
+    params?: {
+      kelas_id?: string;
+      status?: 'menunggu' | 'diterima' | 'ditolak';
+      terverifikasi?: boolean;
+      sumber?: string;
+      lokasi_simpan?: 'supabase' | 'huggingface';
+      search?: string;
+    },
+    prefix: 'admin' = 'admin'
+  ): Promise<SampelKelasSummaryResponse> {
+    return api.get<SampelKelasSummaryResponse>(`/${prefix}/ai/sampel/ringkasan-kelas`, params);
   },
 
   verifikasiSampel(

@@ -3,6 +3,7 @@
 import type React from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberInput } from "@/components/ui/number-input";
 import { formatRupiah } from "@/lib/format";
 import type { Pemasok, Produk } from "@/types/api";
 import type { KulakanRowItem } from "./pembelian-types";
@@ -221,34 +222,36 @@ export function PembelianCreateModal({
 
                       <div className="sm:col-span-2">
                         <label className="font-bold block mb-1">Isi ({prod?.satuan_dasar || "pcs"}) / Satuan</label>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={1}
-                          value={row.isi_konversi || ""}
-                          onChange={(e) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, isi_konversi: Number(e.target.value) } : it)))}
+                          blankZero
+                          value={row.isi_konversi}
+                          onValueChange={(v) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, isi_konversi: v } : it)))}
+                          placeholder="1"
                           className="w-full px-2 py-1.5 border-2 border-border rounded bg-card font-mono font-bold"
                         />
                       </div>
 
                       <div className="sm:col-span-1">
                         <label className="font-bold block mb-1">Qty Beli</label>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={0.1}
                           step="any"
-                          value={row.jumlah || ""}
-                          onChange={(e) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, jumlah: Number(e.target.value) } : it)))}
+                          blankZero
+                          value={row.jumlah}
+                          onValueChange={(v) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, jumlah: v } : it)))}
+                          placeholder="1"
                           className="w-full px-2 py-1.5 border-2 border-border rounded bg-card font-mono font-bold text-center"
                         />
                       </div>
 
                       <div className="sm:col-span-2">
                         <label className="font-bold block mb-1">Harga Beli / Satuan (Rp)</label>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={0}
-                          value={row.harga_beli_satuan || ""}
-                          onChange={(e) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, harga_beli_satuan: Number(e.target.value) } : it)))}
+                          value={row.harga_beli_satuan}
+                          onValueChange={(v) => onChangeItems((prev) => prev.map((it, i) => (i === idx ? { ...it, harga_beli_satuan: v } : it)))}
+                          placeholder="0"
                           className="w-full px-2 py-1.5 border-2 border-border rounded bg-card font-mono font-bold text-accent"
                         />
                       </div>

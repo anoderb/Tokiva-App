@@ -46,7 +46,12 @@ export function mergeCartOrders(
     const idx = merged.findIndex((c) => c.cartItemId === inc.cartItemId);
     if (idx > -1) {
       const nextQty = merged[idx].qty + inc.qty;
-      merged[idx] = { ...merged[idx], qty: nextQty, subtotal: nextQty * merged[idx].unitPrice };
+      merged[idx] = {
+        ...merged[idx],
+        qty: nextQty,
+        subtotal: nextQty * merged[idx].unitPrice,
+        aiTelemetry: inc.aiTelemetry ?? merged[idx].aiTelemetry,
+      };
     } else {
       merged.push(inc);
     }

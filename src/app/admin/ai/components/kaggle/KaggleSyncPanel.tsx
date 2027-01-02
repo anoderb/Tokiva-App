@@ -3,6 +3,7 @@
 import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NumberInput } from "@/components/ui/number-input";
 import type {
   AutomationDatasetSyncConfig,
   AutomationDeltaMetrics,
@@ -117,17 +118,17 @@ export function KaggleSyncPanel({
           {syncForm.mode === "daily" ? (
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-fg block mb-1">Jam (0–23 WIB)</label>
-              <input type="number" min={0} max={23} value={syncForm.hour} onChange={(e) => onChangeSyncForm((prev) => ({ ...prev, hour: Math.min(23, Math.max(0, Number(e.target.value) || 0)) }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
+              <NumberInput min={0} max={23} emptyValue={0} clampOnBlur value={syncForm.hour} onValueChange={(val) => onChangeSyncForm((prev) => ({ ...prev, hour: val }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
             </div>
           ) : (
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-fg block mb-1">Interval (Jam)</label>
-              <input type="number" min={1} max={24} value={syncForm.interval_hours} onChange={(e) => onChangeSyncForm((prev) => ({ ...prev, interval_hours: Math.min(24, Math.max(1, Number(e.target.value) || 1)) }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
+              <NumberInput min={1} max={24} emptyValue={1} clampOnBlur value={syncForm.interval_hours} onValueChange={(val) => onChangeSyncForm((prev) => ({ ...prev, interval_hours: val }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
             </div>
           )}
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-fg block mb-1">Menit (0–59)</label>
-            <input type="number" min={0} max={59} value={syncForm.minute} onChange={(e) => onChangeSyncForm((prev) => ({ ...prev, minute: Math.min(59, Math.max(0, Number(e.target.value) || 0)) }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
+            <NumberInput min={0} max={59} emptyValue={0} clampOnBlur value={syncForm.minute} onValueChange={(val) => onChangeSyncForm((prev) => ({ ...prev, minute: val }))} className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-mono font-bold" />
           </div>
         </div>
 

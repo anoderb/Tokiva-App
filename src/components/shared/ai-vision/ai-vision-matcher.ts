@@ -226,6 +226,27 @@ export async function runVisionPrediction({
       .sort((a, b) => b.prob - a.prob)
       .slice(0, 5);
 
+    const top1Prob = indexed[0]?.prob ?? 0;
+    const top2Prob = indexed[1]?.prob ?? 0;
+    const softmaxMarginPct = Number(((top1Prob - top2Prob) * 100).toFixed(1));
+
+    const centroidLookup =
+      (classCentroids as any)?.classes && typeof (classCentroids as any).classes === "object"
+        ? (classCentroids as any).classes
+        : classCentroids;
+
+    const getCentroidStats = (label: string): { sim: number | null; minSim: number | null } => {
+      if (!embedding || !centroidLookup || !label) return { sim: null, minSim: null };
+      const entry = centroidLookup[label];
+      if (!entry || !Array.isArray(entry.centroid) || entry.centroid.length !== embedding.length) {
+        return { sim: null, minSim: null };
+      }
+      return {
+        sim: cosineSimilarity(embedding, entry.centroid),
+        minSim: typeof entry.min_sim === "number" ? entry.min_sim : null,
+      };
+    };
+
     const softmaxCandidates: AiDetectionCandidate[] = [];
     const seenSoftmaxProductIds = new Set<string>();
     for (const item of indexed) {
@@ -233,12 +254,16 @@ export async function runVisionPrediction({
       if (product && !seenSoftmaxProductIds.has(product.id)) {
         seenSoftmaxProductIds.add(product.id);
         const conf = Math.min(99.9, Math.max(1, Number((item.prob * 100).toFixed(1))));
+        const { sim, minSim } = getCentroidStats(item.label);
         softmaxCandidates.push({
           product,
           confidence: conf,
           classLabel: product.nama || kelas?.nama || item.label,
           kelasId: kelas?.id || product.ai_kelas_id || undefined,
           detectionMethod: "softmax",
+          confidenceMargin: softmaxCandidates.length === 0 ? softmaxMarginPct : undefined,
+          centroidSimilarity: sim,
+          centroidMinSim: minSim,
         });
       }
       if (softmaxCandidates.length >= 3) break;
@@ -321,4 +346,43 @@ export async function runVisionPrediction({
       // ignore cleanup error
     }
   }
+}
+
+/** Validasi berlapis kelayakan auto-add (skor tinggi + margin Top-1/Top-2 + kecocokan centroid). */
+export function isAutoAddEligible(
+  candidate: AiDetectionCandidate | null,
+  {
+    highThresholdPct = 85,
+    minMarginPct = 20,
+    minCentroidFallback = 0.72,
+    autoAddEnabled = true,
+  }: {
+    highThresholdPct?: number;
+    minMarginPct?: number;
+    minCentroidFallback?: number;
+    autoAddEnabled?: boolean;
+  } = {}
+): boolean {
+  if (!candidate || !autoAddEnabled) return false;
+  if (candidate.detectionMethod === "embedding") return false;
+  if (candidate.confidence < highThresholdPct) return false;
+
+  if (
+    typeof candidate.confidenceMargin === "number" &&
+    candidate.confidenceMargin < minMarginPct
+  ) {
+    return false;
+  }
+
+  if (typeof candidate.centroidSimilarity === "number") {
+    const minReq =
+      typeof candidate.centroidMinSim === "number"
+        ? Math.max(0.65, Math.min(0.75, candidate.centroidMinSim - 0.03))
+        : minCentroidFallback;
+    if (candidate.centroidSimilarity < minReq) {
+      return false;
+    }
+  }
+
+  return true;
 }

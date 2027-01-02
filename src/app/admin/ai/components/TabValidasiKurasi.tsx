@@ -1,613 +1,1004 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ProductImage } from "@/components/shared/product-image";
 import { useToast } from "@/components/ui/toast";
+import { aiService, type SampelKelasSummaryItem } from "@/lib/services/ai.service";
+import type { AIKelas, AISampel } from "@/types/api";
 import {
   CheckSquare,
   Check,
-  Tag,
+  CheckCheck,
   Trash2,
-  CheckCircle2,
+  ArrowRightLeft,
   RefreshCw,
+  Search,
+  ZoomIn,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
+  Image as ImageIcon,
 } from "lucide-react";
-import { aiService } from "@/lib/services/ai.service";
-import type { AIKelas, AISampel } from "@/types/api";
+
+type StatusFilter = "menunggu" | "terverifikasi" | "semua";
+type SourceFilter = "semua" | "owner" | "kasir" | "admin";
 
 interface TabValidasiKurasiProps {
   kelasList: AIKelas[];
-  sampelList: AISampel[];
-  totalSampel: number;
+  sampelList?: AISampel[];
+  totalSampel?: number;
   onRefresh: () => void;
+}
+
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "semua", label: "Semua" },
+  { value: "menunggu", label: "Menunggu Kurasi" },
+  { value: "terverifikasi", label: "Terverifikasi" },
+];
+
+const SOURCE_OPTIONS: { value: SourceFilter; label: string }[] = [
+  { value: "semua", label: "Semua" },
+  { value: "owner", label: "Owner Toko (Produk Baru)" },
+  { value: "kasir", label: "Koreksi Kasir POS" },
+  { value: "admin", label: "Kamera / Admin" },
+];
+
+function formatSumberBadge(sumber?: string | null): {
+  label: string;
+  variant: "purple" | "blue" | "gray";
+} {
+  const s = (sumber || "").toLowerCase();
+  if (s === "owner_produk" || s === "owner_studio" || s === "owner") {
+    return { label: "Owner Toko", variant: "purple" };
+  }
+  if (s === "koreksi_kasir" || s === "kasir") {
+    return { label: "Koreksi Kasir", variant: "blue" };
+  }
+  return { label: "Admin", variant: "gray" };
+}
+
+function buildStatusQueryParams(status: StatusFilter, sumber: SourceFilter) {
+  return {
+    status: status === "menunggu" ? ("menunggu" as const) : undefined,
+    terverifikasi: status === "terverifikasi" ? true : undefined,
+    sumber: sumber !== "semua" ? sumber : undefined,
+  };
 }
 
 export function TabValidasiKurasi({
   kelasList,
-  sampelList: initialSampelList,
-  totalSampel: initialTotal,
   onRefresh,
 }: TabValidasiKurasiProps) {
   const { toast } = useToast();
 
-  const [statusFilter, setStatusFilter] = useState<"semua" | "menunggu" | "terverifikasi">(
-    "menunggu"
-  );
-  const [sourceFilter, setSourceFilter] = useState<"semua" | "owner" | "kasir" | "admin">(
-    "semua"
-  );
-  const [selectedClassId, setSelectedClassId] = useState<string>("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(24);
+  // Level 1: Ringkasan per Produk/Kelas
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("menunggu");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("semua");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [groupLoading, setGroupLoading] = useState(true);
+  const [groups, setGroups] = useState<SampelKelasSummaryItem[]>([]);
+  const [groupSummary, setGroupSummary] = useState({
+    total_kelas: 0,
+    total_sampel: 0,
+    total_menunggu: 0,
+    total_terverifikasi: 0,
+  });
 
-  const [items, setItems] = useState<AISampel[]>(initialSampelList || []);
-  const [totalItems, setTotalItems] = useState<number>(initialTotal || 0);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [loadingList, setLoadingList] = useState<boolean>(false);
+  // Level 2: Modal Kurasi Foto per Produk
+  const [activeGroup, setActiveGroup] = useState<SampelKelasSummaryItem | null>(null);
+  const [modalStatus, setModalStatus] = useState<StatusFilter>("menunggu");
+  const [modalSource, setModalSource] = useState<SourceFilter>("semua");
+  const [modalPage, setModalPage] = useState(1);
+  const [modalLimit, setModalLimit] = useState(24);
+  const [modalTotal, setModalTotal] = useState(0);
+  const [modalTotalPages, setModalTotalPages] = useState(1);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [sampelItems, setSampelItems] = useState<AISampel[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [busyAction, setBusyAction] = useState(false);
 
-  const [selectedSampelIds, setSelectedSampelIds] = useState<string[]>([]);
+  // Lightbox Preview & Action Sub-modals
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [moveModalOpen, setMoveModalOpen] = useState(false);
+  const [moveTargetIds, setMoveTargetIds] = useState<string[]>([]);
+  const [targetKelasId, setTargetKelasId] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    ids: string[];
+    label: string;
+  } | null>(null);
 
-  // Modal Ubah Kelas
-  const [changeClassModalOpen, setChangeClassModalOpen] = useState(false);
-  const [targetNewClassId, setTargetNewClassId] = useState<string>("");
-  const [targetSampelForChange, setTargetSampelForChange] = useState<string[]>([]);
-  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+  const loadGroupedSummary = useCallback(async () => {
+    setGroupLoading(true);
+    try {
+      const res = await aiService.getSampelGroupSummary(
+        buildStatusQueryParams(statusFilter, sourceFilter),
+        "admin"
+      );
+      setGroups(res?.items || []);
+      setGroupSummary(
+        res?.summary || {
+          total_kelas: 0,
+          total_sampel: 0,
+          total_menunggu: 0,
+          total_terverifikasi: 0,
+        }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Gagal memuat ringkasan sampel per produk");
+    } finally {
+      setGroupLoading(false);
+    }
+  }, [statusFilter, sourceFilter, toast]);
 
-  const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    loadGroupedSummary();
+  }, [loadGroupedSummary]);
 
-  const fetchSamplesPage = useCallback(
+  const loadModalSamples = useCallback(
     async (
-      targetPage: number,
-      targetLimit: number,
-      targetStatus: "semua" | "menunggu" | "terverifikasi",
-      targetSource: "semua" | "owner" | "kasir" | "admin",
-      targetClassId: string
+      group: SampelKelasSummaryItem | null,
+      status: StatusFilter,
+      source: SourceFilter,
+      page: number,
+      limit: number
     ) => {
-      setLoadingList(true);
+      if (!group) return;
+      setModalLoading(true);
       try {
         const res = await aiService.getSampelList(
           {
-            status:
-              targetStatus === "menunggu"
-                ? "menunggu"
-                : targetStatus === "terverifikasi"
-                ? "diterima"
-                : undefined,
-            sumber: targetSource === "semua" ? undefined : targetSource,
-            kelas_id: targetClassId || undefined,
-            page: targetPage,
-            limit: targetLimit,
+            ...(group.kelas_id ? { kelas_id: group.kelas_id } : {}),
+            ...buildStatusQueryParams(status, source),
+            page,
+            limit,
           },
           "admin"
         );
-        const fetched = res.items || [];
-        const total = res.pagination?.total ?? res.meta?.total ?? fetched.length;
-        const pages =
-          res.pagination?.total_pages ??
-          res.meta?.totalPages ??
-          Math.max(1, Math.ceil(total / targetLimit));
-
-        setItems(fetched);
-        setTotalItems(total);
-        setTotalPages(Math.max(1, pages));
-        setSelectedSampelIds([]);
-      } catch {
-        setItems([]);
+        const items = res?.items || [];
+        const total = res?.meta?.total ?? res?.pagination?.total ?? items.length;
+        const totalPages = Math.max(
+          1,
+          res?.meta?.totalPages ??
+            res?.pagination?.total_pages ??
+            Math.ceil(total / limit)
+        );
+        setSampelItems(items);
+        setModalTotal(total);
+        setModalTotalPages(totalPages);
+        setSelectedIds([]);
+        setLightboxIndex(null);
+      } catch (err: any) {
+        toast.error(err?.message || "Gagal memuat foto sampel produk");
       } finally {
-        setLoadingList(false);
+        setModalLoading(false);
       }
     },
-    []
+    [toast]
   );
 
   useEffect(() => {
-    fetchSamplesPage(page, pageSize, statusFilter, sourceFilter, selectedClassId);
-  }, [page, pageSize, statusFilter, sourceFilter, selectedClassId, fetchSamplesPage]);
+    if (!activeGroup) return;
+    loadModalSamples(activeGroup, modalStatus, modalSource, modalPage, modalLimit);
+  }, [activeGroup, modalStatus, modalSource, modalPage, modalLimit, loadModalSamples]);
 
-  // Batch Verify
-  const handleVerify = async (ids: string[]) => {
-    if (ids.length === 0) return;
-    setSubmitting(true);
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        setLightboxIndex((prev) => (prev !== null && prev > 0 ? prev - 1 : prev));
+      } else if (e.key === "ArrowRight") {
+        setLightboxIndex((prev) =>
+          prev !== null && prev < sampelItems.length - 1 ? prev + 1 : prev
+        );
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxIndex, sampelItems.length]);
+
+  const filteredGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter((g) =>
+      `${g.nama || ""} ${g.kode_kelas || ""} ${g.kategori || ""}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [groups, searchQuery]);
+
+  const openGroupModal = (group: SampelKelasSummaryItem) => {
+    setActiveGroup(group);
+    setModalStatus(statusFilter);
+    setModalSource(sourceFilter);
+    setModalPage(1);
+    setSelectedIds([]);
+    setLightboxIndex(null);
+  };
+
+  const closeGroupModal = () => {
+    setActiveGroup(null);
+    setSampelItems([]);
+    setSelectedIds([]);
+    setLightboxIndex(null);
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectPage = () => {
+    if (selectedIds.length === sampelItems.length && sampelItems.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(sampelItems.map((s) => s.id));
+    }
+  };
+
+  const refreshAfterMutation = async () => {
+    await Promise.all([
+      loadGroupedSummary(),
+      activeGroup
+        ? loadModalSamples(
+            activeGroup,
+            modalStatus,
+            modalSource,
+            modalPage,
+            modalLimit
+          )
+        : Promise.resolve(),
+    ]);
+    onRefresh();
+  };
+
+  const handleVerifySamples = async (ids: string[]) => {
+    if (!ids.length) return;
+    setBusyAction(true);
     try {
-      await aiService.verifikasiSampel({ sampel_ids: ids, status: "diterima" }, "admin");
-      toast.success(`${ids.length} sampel berhasil diverifikasi masuk dataset!`);
-      setSelectedSampelIds((prev) => prev.filter((id) => !ids.includes(id)));
-      await fetchSamplesPage(page, pageSize, statusFilter, sourceFilter, selectedClassId);
-      onRefresh();
+      await aiService.verifikasiSampel(
+        { sampel_ids: ids, terverifikasi: true, status: "diterima" },
+        "admin"
+      );
+      toast.success(`${ids.length} sampel berhasil diverifikasi`);
+      await refreshAfterMutation();
     } catch (err: any) {
       toast.error(err?.message || "Gagal memverifikasi sampel");
     } finally {
-      setSubmitting(false);
+      setBusyAction(false);
     }
   };
 
-  // Batch Delete
-  const handleDelete = (ids: string[]) => {
-    if (ids.length === 0) return;
-    setPendingDeleteIds(ids);
-  };
-
-  const executeDeleteSamples = async () => {
-    const ids = pendingDeleteIds || [];
-    if (ids.length === 0) return;
-
-    setSubmitting(true);
+  const handleDeleteConfirm = async () => {
+    if (!deleteConfirm || !deleteConfirm.ids.length) return;
+    setBusyAction(true);
     try {
-      await aiService.deleteSampelBatch(ids, "admin");
-      toast.success(`${ids.length} sampel berhasil dihapus!`);
-      setSelectedSampelIds((prev) => prev.filter((id) => !ids.includes(id)));
-      setPendingDeleteIds(null);
-      await fetchSamplesPage(page, pageSize, statusFilter, sourceFilter, selectedClassId);
-      onRefresh();
+      await aiService.deleteSampelBatch(deleteConfirm.ids, "admin");
+      toast.success(`${deleteConfirm.ids.length} sampel berhasil ditolak & dihapus`);
+      setDeleteConfirm(null);
+      await refreshAfterMutation();
     } catch (err: any) {
       toast.error(err?.message || "Gagal menghapus sampel");
     } finally {
-      setSubmitting(false);
+      setBusyAction(false);
     }
   };
 
-  // Change Class
-  const handleChangeClassSubmit = async () => {
-    if (!targetNewClassId || targetSampelForChange.length === 0) return;
-    setSubmitting(true);
+  const openMoveModal = (ids: string[]) => {
+    if (!ids.length) return;
+    setMoveTargetIds(ids);
+    const defaultTarget =
+      kelasList.find((k) => k.id !== activeGroup?.kelas_id)?.id ||
+      kelasList[0]?.id ||
+      "";
+    setTargetKelasId(defaultTarget);
+    setMoveModalOpen(true);
+  };
+
+  const handleConfirmMoveClass = async () => {
+    if (!moveTargetIds.length || !targetKelasId) return;
+    setBusyAction(true);
     try {
-      await aiService.ubahKelasSampel(targetSampelForChange, targetNewClassId, "admin");
-      toast.success(`${targetSampelForChange.length} sampel berhasil dipindahkan ke kelas baru!`);
-      setChangeClassModalOpen(false);
-      setSelectedSampelIds([]);
-      await fetchSamplesPage(page, pageSize, statusFilter, sourceFilter, selectedClassId);
-      onRefresh();
+      await aiService.ubahKelasSampel(moveTargetIds, targetKelasId, "admin");
+      toast.success(`${moveTargetIds.length} sampel dipindahkan ke kelas tujuan`);
+      setMoveModalOpen(false);
+      setMoveTargetIds([]);
+      await refreshAfterMutation();
     } catch (err: any) {
-      toast.error(err?.message || "Gagal mengubah kelas sampel");
+      toast.error(err?.message || "Gagal memindahkan kelas sampel");
     } finally {
-      setSubmitting(false);
+      setBusyAction(false);
     }
   };
 
-  const startItem = totalItems > 0 ? (page - 1) * pageSize + 1 : 0;
-  const endItem = Math.min(page * pageSize, totalItems);
+  const pendingInPageIds = useMemo(
+    () => sampelItems.filter((s) => !s.terverifikasi).map((s) => s.id),
+    [sampelItems]
+  );
+
+  const lightboxSample =
+    lightboxIndex !== null && sampelItems[lightboxIndex]
+      ? sampelItems[lightboxIndex]
+      : null;
 
   return (
-    <div className="space-y-6">
-      {/* Header Info */}
-      <div className="p-4 sm:p-5 rounded-lg border-2 border-fg bg-card shadow-pop-soft space-y-2">
-        <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-4">
+      {/* Header Card */}
+      <div className="bg-card rounded-md border-2 border-fg shadow-pop p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
           <div className="flex items-center gap-2">
-            <CheckSquare className="w-5 h-5 text-admin" />
-            <h4 className="font-heading font-bold text-base">
-              Inbox Validasi Kualitas &amp; Kurasi Sampel Masuk
-            </h4>
+            <CheckSquare className="w-5 h-5 text-admin shrink-0" />
+            <h2 className="font-heading font-extrabold text-base sm:text-lg text-fg">
+              Inbox Validasi Kualitas & Kurasi Sampel Masuk
+            </h2>
           </div>
+          <p className="text-xs text-muted-fg mt-1">
+            Dikelompokkan per nama produk agar ringkas dan bebas spam. Klik kartu produk untuk memeriksa dan mengkurasi foto satu per satu.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Badge variant="purple" className="text-[11px]">
+            {groupSummary.total_kelas} Produk
+          </Badge>
+          {groupSummary.total_menunggu > 0 && (
+            <Badge variant="yellow" className="text-[11px]">
+              {groupSummary.total_menunggu} Menunggu
+            </Badge>
+          )}
+          <Badge variant="green" className="text-[11px]">
+            {groupSummary.total_terverifikasi.toLocaleString("id-ID")} Valid
+          </Badge>
           <Button
-            size="sm"
             variant="outline"
-            onClick={() => fetchSamplesPage(page, pageSize, statusFilter, sourceFilter, selectedClassId)}
-            disabled={loadingList}
-            className="text-xs font-bold"
+            size="sm"
+            icon={RefreshCw}
+            onClick={loadGroupedSummary}
+            disabled={groupLoading}
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loadingList ? "animate-spin" : ""}`} /> Refresh
+            Refresh
           </Button>
         </div>
-        <p className="text-xs text-muted-fg">
-          Pusat pemeriksaan sampel foto kiriman <strong>Owner saat tambah produk baru</strong> atau draf unggahan sebelum disinkronkan ke Hugging Face Hub.
-        </p>
       </div>
 
-      {/* Filter and Action Bar */}
-      <div className="p-3 rounded-lg border-2 border-fg bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Filter */}
-          <div className="flex items-center gap-1 bg-muted p-1 rounded border border-border">
-            <span className="text-[10px] font-bold text-muted-fg uppercase px-1">Status:</span>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("menunggu");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                statusFilter === "menunggu" ? "bg-admin text-white" : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Menunggu Kurasi
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("terverifikasi");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                statusFilter === "terverifikasi"
-                  ? "bg-lime-200 text-lime-900"
-                  : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Terverifikasi
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("semua");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                statusFilter === "semua" ? "bg-admin text-white" : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Semua
-            </button>
-          </div>
-
-          {/* Source Filter */}
-          <div className="flex items-center gap-1 bg-muted p-1 rounded border border-border">
-            <span className="text-[10px] font-bold text-muted-fg uppercase px-1">Sumber:</span>
-            <button
-              type="button"
-              onClick={() => {
-                setSourceFilter("semua");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                sourceFilter === "semua" ? "bg-admin text-white" : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSourceFilter("owner");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                sourceFilter === "owner"
-                  ? "bg-purple-200 text-purple-900 border border-purple-400"
-                  : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Owner Toko (Produk Baru)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSourceFilter("kasir");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                sourceFilter === "kasir"
-                  ? "bg-amber-200 text-amber-900"
-                  : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Koreksi Kasir POS
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSourceFilter("admin");
-                setPage(1);
-              }}
-              className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                sourceFilter === "admin"
-                  ? "bg-sky-200 text-sky-900"
-                  : "text-muted-fg hover:text-fg"
-              }`}
-            >
-              Kamera / Admin
-            </button>
-          </div>
-
-          {/* Class Filter */}
-          <select
-            value={selectedClassId}
-            onChange={(e) => {
-              setSelectedClassId(e.target.value);
-              setPage(1);
-            }}
-            className="px-2.5 py-1 rounded border-2 border-fg bg-card text-[11px] font-bold focus:outline-none"
-          >
-            <option value="">Semua Kelas AI ({kelasList.length})</option>
-            {kelasList.map((cls) => (
-              <option key={cls.id} value={cls.id}>
-                {cls.nama}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Batch Actions */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <label className="flex items-center gap-1.5 font-bold cursor-pointer text-[11px]">
-            <input
-              type="checkbox"
-              checked={items.length > 0 && selectedSampelIds.length === items.length}
-              onChange={(e) => {
-                if (e.target.checked) {
-                  setSelectedSampelIds(items.map((s) => s.id));
-                } else {
-                  setSelectedSampelIds([]);
-                }
-              }}
-              className="rounded border-fg"
-            />
-            Pilih Halaman ({items.length})
-          </label>
-
-          {selectedSampelIds.length > 0 && (
-            <div className="flex items-center gap-1">
-              <Button
-                size="sm"
-                onClick={() => handleVerify(selectedSampelIds)}
-                disabled={submitting}
-                className="text-[11px] py-1 px-2.5 font-bold bg-lime-600 hover:bg-lime-700 text-white"
-              >
-                <Check className="w-3.5 h-3.5 mr-1" /> Terima ({selectedSampelIds.length})
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setTargetSampelForChange(selectedSampelIds);
-                  setTargetNewClassId(kelasList[0]?.id || "");
-                  setChangeClassModalOpen(true);
-                }}
-                disabled={submitting}
-                className="text-[11px] py-1 px-2.5 font-bold"
-              >
-                <Tag className="w-3.5 h-3.5 mr-1" /> Ubah Kelas
-              </Button>
-
-              <Button
-                size="sm"
-                onClick={() => handleDelete(selectedSampelIds)}
-                disabled={submitting}
-                className="text-[11px] py-1 px-2.5 font-bold bg-rose-600 hover:bg-rose-700 text-white"
-              >
-                <Trash2 className="w-3.5 h-3.5 mr-1" /> Tolak &amp; Hapus
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Curation Grid */}
-      {loadingList && items.length === 0 ? (
-        <div className="p-12 text-center text-muted-fg space-y-2 border-2 border-border rounded-lg">
-          <RefreshCw className="w-6 h-6 mx-auto animate-spin" />
-          <p className="text-xs">Memuat sampel untuk dikurasi...</p>
-        </div>
-      ) : items.length > 0 ? (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-            {items.map((s) => {
-              const isSelected = selectedSampelIds.includes(s.id);
-              const isKasir = s.sumber === "koreksi_kasir" || s.sumber === "kasir";
-              const isOwner =
-                s.sumber === "owner_produk" || s.sumber === "owner_studio" || s.sumber === "owner";
-              const isVerified = s.terverifikasi || s.status === "diterima";
-              const isHf = s.tersinkron_hf || s.lokasi_simpan === "huggingface";
-
-              return (
-                <div
-                  key={s.id}
-                  className={`p-2.5 rounded-lg border-2 bg-card space-y-2 flex flex-col justify-between transition-all ${
-                    isSelected ? "border-admin ring-2 ring-admin shadow-pop-soft" : "border-fg hover:border-admin"
+      {/* Filter & Search Bar */}
+      <div className="bg-card rounded-md border-2 border-fg shadow-pop p-4 flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-muted-fg uppercase tracking-wider w-14">
+              Status:
+            </span>
+            <div className="inline-flex rounded-sm border-2 border-fg bg-muted/50 p-0.5 flex-wrap gap-0.5">
+              {STATUS_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.value)}
+                  className={`px-3 py-1 text-xs font-bold rounded-[6px] transition-all cursor-pointer ${
+                    statusFilter === opt.value
+                      ? "bg-admin text-white shadow-sm"
+                      : "text-fg hover:bg-card"
                   }`}
                 >
-                  <div className="space-y-1.5">
-                    <div className="relative aspect-square rounded overflow-hidden border border-border bg-black/10">
-                      <ProductImage
-                        src={s.foto_url}
-                        alt={s.nama_file}
-                        className="w-full h-full object-cover"
-                      />
-
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => {
-                          e.stopPropagation();
-                          if (e.target.checked) {
-                            setSelectedSampelIds((prev) => [...prev, s.id]);
-                          } else {
-                            setSelectedSampelIds((prev) => prev.filter((id) => id !== s.id));
-                          }
-                        }}
-                        className="absolute top-1.5 left-1.5 rounded border-fg z-10"
-                      />
-
-                      <div className="absolute top-1.5 right-1.5 flex flex-col gap-1 items-end">
-                        {isOwner && (
-                          <span className="px-1.5 py-0.5 rounded bg-purple-500 text-white font-bold text-[9px] shadow-sm">
-                            Owner Toko
-                          </span>
-                        )}
-                        {isKasir && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-bold text-[9px]">
-                            Koreksi Kasir
-                          </span>
-                        )}
-                        {isVerified ? (
-                          <span className="px-1.5 py-0.5 rounded bg-lime-500 text-white font-bold text-[9px]">
-                            ✓ Valid
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-bold text-[9px]">
-                            Menunggu
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <h6
-                        className="font-heading font-bold text-xs truncate"
-                        title={s.kelas?.nama || "Kelas"}
-                      >
-                        {s.kelas?.nama || "Kelas AI"}
-                      </h6>
-                      <div className="flex items-center justify-between text-[10px] text-muted-fg font-mono">
-                        <span>Sudut: {s.sudut_ambil || s.sudut || "Umum"}</span>
-                        <span>{isHf ? "🤗 HF" : "🗄️ SB"}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-border flex items-center justify-between gap-1">
-                    {!isVerified ? (
-                      <button
-                        type="button"
-                        onClick={() => handleVerify([s.id])}
-                        className="flex-1 py-1 px-1 rounded bg-lime-100 hover:bg-lime-200 text-lime-900 border border-lime-300 font-bold text-[10px] flex items-center justify-center gap-1"
-                      >
-                        <Check className="w-3 h-3" /> Terima
-                      </button>
-                    ) : (
-                      <span className="text-[10px] font-bold text-lime-600 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Terverifikasi
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTargetSampelForChange([s.id]);
-                        setTargetNewClassId(s.kelas_id);
-                        setChangeClassModalOpen(true);
-                      }}
-                      className="p-1 rounded border border-border hover:bg-muted text-muted-fg"
-                      title="Ubah Kelas"
-                    >
-                      <Tag className="w-3 h-3" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDelete([s.id])}
-                      className="p-1 rounded border border-rose-300 hover:bg-rose-50 text-rose-600"
-                      title="Tolak & Hapus"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Pagination Footer */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg border-2 border-fg bg-card text-xs">
-            <span className="text-[11px] font-mono text-muted-fg">
-              Menampilkan <strong className="text-fg">{startItem}</strong>–
-              <strong className="text-fg">{endItem}</strong> dari{" "}
-              <strong className="text-fg">{totalItems}</strong> sampel
-            </span>
+          <div className="relative w-full lg:w-72">
+            <Search className="w-4 h-4 text-muted-fg absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama produk / kategori..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-sm border-2 border-fg bg-bg text-fg placeholder:text-muted-fg focus:outline-none focus:ring-2 focus:ring-admin"
+            />
+          </div>
+        </div>
 
-            <div className="flex items-center gap-2">
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value) || 24);
-                  setPage(1);
-                }}
-                className="px-2 py-1 rounded border-2 border-fg bg-card text-[11px] font-bold"
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold text-muted-fg uppercase tracking-wider w-14">
+            Sumber:
+          </span>
+          <div className="inline-flex rounded-sm border-2 border-fg bg-muted/50 p-0.5 flex-wrap gap-0.5">
+            {SOURCE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setSourceFilter(opt.value)}
+                className={`px-3 py-1 text-xs font-bold rounded-[6px] transition-all cursor-pointer ${
+                  sourceFilter === opt.value
+                    ? "bg-admin text-white shadow-sm"
+                    : "text-fg hover:bg-card"
+                }`}
               >
-                <option value={24}>24 / hal</option>
-                <option value={48}>48 / hal</option>
-                <option value={96}>96 / hal</option>
-              </select>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={page <= 1 || loadingList}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-1 text-xs font-bold"
+      {/* Level 1 Grid: Compact Cards per Nama Produk */}
+      {groupLoading ? (
+        <div className="bg-card rounded-md border-2 border-fg p-10 text-center text-xs text-muted-fg">
+          Memuat daftar produk & sampel masuk...
+        </div>
+      ) : filteredGroups.length === 0 ? (
+        <div className="bg-card rounded-md border-2 border-fg p-10 text-center flex flex-col items-center gap-2">
+          <FolderOpen className="w-8 h-8 text-muted-fg" />
+          <p className="font-heading font-bold text-sm text-fg">
+            Tidak ada sampel produk pada filter ini
+          </p>
+          <p className="text-xs text-muted-fg">
+            Coba ubah filter status/sumber atau kata kunci pencarian.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {filteredGroups.map((group) => {
+            const hasPending = group.menunggu_count > 0;
+            const showMixedTotals = group.menunggu_count > 0 && group.terverifikasi_count > 0;
+            return (
+              <button
+                key={group.kelas_id || group.nama}
+                type="button"
+                onClick={() => openGroupModal(group)}
+                title={group.nama}
+                className={`text-left rounded-md border-2 border-fg bg-card p-3 transition-all cursor-pointer hover:-translate-y-0.5 hover:shadow-pop flex items-center gap-3 ${
+                  hasPending ? "ring-1 ring-amber-400/60" : ""
+                }`}
+              >
+                <div className="w-14 h-14 rounded-sm border-2 border-fg overflow-hidden bg-muted shrink-0 relative">
+                  <ProductImage
+                    src={group.thumbnail_url}
+                    alt={group.nama}
+                    className="w-full h-full border-0 rounded-none"
+                    imgClassName="w-full h-full object-cover"
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1 flex flex-col gap-1">
+                  <div className="font-heading font-bold text-sm text-fg truncate">
+                    {group.nama}
+                  </div>
+                  <div className="text-[11px] text-muted-fg truncate">
+                    {group.kategori || group.kode_kelas || "Dataset Produk AI"}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                    {group.menunggu_count > 0 && (
+                      <Badge
+                        variant="yellow"
+                        className="text-[10px] px-2 py-0 border"
+                      >
+                        {group.menunggu_count} Menunggu
+                      </Badge>
+                    )}
+                    {group.terverifikasi_count > 0 && (
+                      <Badge
+                        variant="green"
+                        className="text-[10px] px-2 py-0 border"
+                      >
+                        {group.terverifikasi_count} Valid
+                      </Badge>
+                    )}
+                    {group.owner_count > 0 && (
+                      <Badge
+                        variant="purple"
+                        className="text-[10px] px-2 py-0 border"
+                      >
+                        Owner ({group.owner_count})
+                      </Badge>
+                    )}
+                    {group.kasir_count > 0 && (
+                      <Badge
+                        variant="blue"
+                        className="text-[10px] px-2 py-0 border"
+                      >
+                        Kasir ({group.kasir_count})
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="text-[10px] font-semibold text-admin mt-0.5 flex items-center gap-1">
+                    <ImageIcon className="w-3 h-3 shrink-0" />
+                    <span>
+                      {showMixedTotals
+                        ? `Total ${group.total_sampel} foto · Klik untuk kurasi`
+                        : statusFilter === "menunggu"
+                          ? "Klik untuk kurasi →"
+                          : "Klik untuk periksa →"}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Level 2 Modal: Kurasi Gambar Milik Produk Terpilih */}
+      <Modal
+        open={!!activeGroup}
+        onClose={closeGroupModal}
+        title={
+          activeGroup
+            ? `Kurasi Sampel: ${activeGroup.nama}`
+            : "Kurasi Sampel Produk"
+        }
+        className="max-w-5xl"
+      >
+        {activeGroup && (
+          <div className="flex flex-col gap-3">
+            {/* Info & Filter Bar di Dalam Modal */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2 border-b border-fg/15">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STATUS_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setModalStatus(opt.value);
+                      setModalPage(1);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer transition-all ${
+                      modalStatus === opt.value
+                        ? "bg-admin text-white border-fg"
+                        : "bg-muted/50 text-fg border-fg/20 hover:bg-muted"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <span className="text-muted-fg mx-1">|</span>
+                {SOURCE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setModalSource(opt.value);
+                      setModalPage(1);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer transition-all ${
+                      modalSource === opt.value
+                        ? "bg-fg text-bg border-fg"
+                        : "bg-muted/50 text-fg border-fg/20 hover:bg-muted"
+                    }`}
+                  >
+                    {opt.value === "owner"
+                      ? "Owner"
+                      : opt.value === "kasir"
+                      ? "Kasir"
+                      : opt.value === "admin"
+                      ? "Admin"
+                      : "Semua Sumber"}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-fg">Per halaman:</span>
+                <select
+                  value={modalLimit}
+                  onChange={(e) => {
+                    setModalLimit(Number(e.target.value));
+                    setModalPage(1);
+                  }}
+                  className="px-2 py-1 text-xs rounded-lg border-2 border-fg bg-bg text-fg font-bold"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <option value={24}>24</option>
+                  <option value={48}>48</option>
+                  <option value={96}>96</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Action Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 rounded-xl border border-fg/20 p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleSelectPage}
+                  disabled={sampelItems.length === 0}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border-2 border-fg bg-card hover:bg-muted cursor-pointer disabled:opacity-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={
+                      sampelItems.length > 0 &&
+                      selectedIds.length === sampelItems.length
+                    }
+                    readOnly
+                    className="pointer-events-none"
+                  />
+                  <span>
+                    Pilih Halaman ({selectedIds.length}/{sampelItems.length})
+                  </span>
+                </button>
+
+                {pendingInPageIds.length > 0 && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={CheckCheck}
+                    disabled={busyAction}
+                    onClick={() => handleVerifySamples(pendingInPageIds)}
+                  >
+                    Terima Semua Halaman ({pendingInPageIds.length})
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedIds.length > 0 && (
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={Check}
+                      disabled={busyAction}
+                      onClick={() => handleVerifySamples(selectedIds)}
+                    >
+                      Terima ({selectedIds.length})
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={ArrowRightLeft}
+                      disabled={busyAction}
+                      onClick={() => openMoveModal(selectedIds)}
+                    >
+                      Ubah Kelas
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon={Trash2}
+                      disabled={busyAction}
+                      onClick={() =>
+                        setDeleteConfirm({
+                          ids: selectedIds,
+                          label: `${selectedIds.length} sampel terpilih`,
+                        })
+                      }
+                    >
+                      Tolak & Hapus ({selectedIds.length})
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Thumbnail Grid Kompak */}
+            {modalLoading ? (
+              <div className="py-12 text-center text-xs text-muted-fg">
+                Memuat foto sampel produk...
+              </div>
+            ) : sampelItems.length === 0 ? (
+              <div className="py-10 text-center flex flex-col items-center gap-2 text-xs text-muted-fg">
+                <p>
+                  {modalStatus === "menunggu"
+                    ? `Semua sampel menunggu untuk produk ${activeGroup.nama} sudah dikurasi.`
+                    : `Tidak ada foto pada status/sumber ini untuk produk ${activeGroup.nama}.`}
+                </p>
+                {modalStatus === "menunggu" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setModalStatus("terverifikasi");
+                      setModalPage(1);
+                    }}
+                  >
+                    Lihat Foto Terverifikasi
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 max-h-[58vh] overflow-y-auto pr-1">
+                {sampelItems.map((item, idx) => {
+                  const isSelected = selectedIds.includes(item.id);
+                  const sumberInfo = formatSumberBadge(item.sumber);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`group rounded-sm border-2 overflow-hidden bg-card flex flex-col transition-all ${
+                        isSelected
+                          ? "border-admin ring-2 ring-admin/40"
+                          : "border-fg/40 hover:border-fg"
+                      }`}
+                    >
+                      <div
+                        className="aspect-square relative bg-muted cursor-pointer overflow-hidden"
+                        onClick={() => setLightboxIndex(idx)}
+                      >
+                        <ProductImage
+                          src={item.foto_url}
+                          alt={item.nama_file || activeGroup.nama}
+                          className="w-full h-full border-0 rounded-none"
+                          imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+
+                        {/* Checkbox Pojok Kiri Atas */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelect(item.id);
+                          }}
+                          aria-label="Pilih foto"
+                          className="absolute top-1.5 left-1.5 w-5 h-5 rounded bg-card/90 border border-fg flex items-center justify-center cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            readOnly
+                            className="w-3.5 h-3.5 pointer-events-none"
+                          />
+                        </button>
+
+                        {/* Hint Zoom */}
+                        <div className="absolute bottom-1.5 right-1.5 p-1 rounded bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                          <ZoomIn className="w-3 h-3" />
+                        </div>
+
+                        {/* Badge Status Pojok Kanan Atas */}
+                        <span
+                          className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold border border-fg ${
+                            item.terverifikasi
+                              ? "bg-lime-100 text-lime-800"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          {item.terverifikasi ? "Valid" : "Menunggu"}
+                        </span>
+                      </div>
+
+                      {/* Info & Aksi Cepat Bawah Foto */}
+                      <div className="p-1.5 flex flex-col gap-1 border-t border-fg/15">
+                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                          <Badge
+                            variant={sumberInfo.variant}
+                            className="text-[9px] px-1.5 py-0 border truncate max-w-[90px]"
+                          >
+                            {sumberInfo.label}
+                          </Badge>
+                          <span className="text-muted-fg truncate text-[9px]">
+                            {item.sudut_ambil || item.sudut || "Umum"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 pt-0.5">
+                          {!item.terverifikasi && (
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => handleVerifySamples([item.id])}
+                              title="Terima / Verifikasi"
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-1 rounded bg-lime-100 hover:bg-lime-200 text-lime-900 border border-fg/40 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3 h-3" />
+                              Terima
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => openMoveModal([item.id])}
+                            title="Ubah Kelas Produk"
+                            className="p-1 rounded bg-muted hover:bg-tertiary text-fg border border-fg/40 cursor-pointer disabled:opacity-50"
+                          >
+                            <ArrowRightLeft className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() =>
+                              setDeleteConfirm({
+                                ids: [item.id],
+                                label: item.nama_file || "1 foto sampel ini",
+                              })
+                            }
+                            title="Tolak & Hapus Permanen"
+                            className="p-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-300 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Pagination Modal */}
+            <div className="flex items-center justify-between pt-2 border-t border-fg/15 text-xs">
+              <span className="text-muted-fg">
+                Menampilkan halaman {modalPage} dari {modalTotalPages} (Total{" "}
+                <span className="font-bold text-fg">{modalTotal}</span> foto)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={ChevronLeft}
+                  disabled={modalPage <= 1 || modalLoading}
+                  onClick={() => setModalPage((p) => Math.max(1, p - 1))}
+                >
+                  Prev
                 </Button>
-                <span className="px-2.5 py-1 rounded border-2 border-fg bg-muted font-mono font-bold text-[11px]">
-                  Hal {page} / {totalPages}
-                </span>
                 <Button
-                  type="button"
-                  size="sm"
                   variant="outline"
-                  disabled={page >= totalPages || loadingList}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="px-2 py-1 text-xs font-bold"
+                  size="sm"
+                  disabled={modalPage >= modalTotalPages || modalLoading}
+                  onClick={() =>
+                    setModalPage((p) => Math.min(modalTotalPages, p + 1))
+                  }
                 >
+                  Next
                   <ChevronRight className="w-3.5 h-3.5" />
                 </Button>
               </div>
             </div>
           </div>
-        </>
-      ) : (
-        <div className="p-12 text-center text-muted-fg border-2 border-dashed border-border rounded-lg space-y-2">
-          <CheckCircle2 className="w-10 h-10 mx-auto text-lime-600" />
-          <h5 className="font-heading font-bold text-sm">Tidak Ada Antrean Kurasi</h5>
-          <p className="text-xs">
-            Semua sampel citra telah diverifikasi atau tidak ada data yang cocok dengan kriteria filter saat ini.
-          </p>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      {/* Preview Lightbox Modal */}
+      <Modal
+        open={lightboxSample !== null}
+        onClose={() => setLightboxIndex(null)}
+        title={lightboxSample?.nama_file || "Pratinjau Foto Sampel"}
+        className="max-w-2xl"
+      >
+        {lightboxSample && lightboxIndex !== null && (
+          <div className="flex flex-col gap-3">
+            <div className="relative bg-black/5 dark:bg-black/40 rounded-xl border-2 border-fg overflow-hidden flex items-center justify-center h-[56vh]">
+              <ProductImage
+                src={lightboxSample.foto_url}
+                alt={lightboxSample.nama_file}
+                className="w-full h-full border-0 rounded-none"
+                imgClassName="w-full h-full object-contain"
+              />
+
+              {lightboxIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(lightboxIndex - 1)}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-card/90 border-2 border-fg shadow cursor-pointer hover:bg-card"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              )}
+              {lightboxIndex < sampelItems.length - 1 && (
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(lightboxIndex + 1)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full bg-card/90 border-2 border-fg shadow cursor-pointer hover:bg-card"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={lightboxSample.terverifikasi ? "green" : "yellow"}>
+                  {lightboxSample.terverifikasi ? "Terverifikasi" : "Menunggu Kurasi"}
+                </Badge>
+                <Badge variant={formatSumberBadge(lightboxSample.sumber).variant}>
+                  {formatSumberBadge(lightboxSample.sumber).label}
+                </Badge>
+                <span className="text-muted-fg">
+                  Sudut: <strong className="text-fg">{lightboxSample.sudut_ambil || lightboxSample.sudut || "Umum"}</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {!lightboxSample.terverifikasi && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={Check}
+                    disabled={busyAction}
+                    onClick={() => handleVerifySamples([lightboxSample.id])}
+                  >
+                    Terima
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={ArrowRightLeft}
+                  disabled={busyAction}
+                  onClick={() => openMoveModal([lightboxSample.id])}
+                >
+                  Ubah Kelas
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={Trash2}
+                  disabled={busyAction}
+                  onClick={() =>
+                    setDeleteConfirm({
+                      ids: [lightboxSample.id],
+                      label: lightboxSample.nama_file || "1 foto sampel ini",
+                    })
+                  }
+                >
+                  Hapus
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Modal Ubah Kelas */}
       <Modal
-        open={changeClassModalOpen}
-        onClose={() => setChangeClassModalOpen(false)}
-        title="Ubah Label Kelas Sampel"
+        open={moveModalOpen}
+        onClose={() => setMoveModalOpen(false)}
+        title={`Pindahkan ${moveTargetIds.length} Sampel ke Kelas Lain`}
         className="max-w-md"
       >
-        <div className="space-y-3 text-xs font-body">
+        <div className="flex flex-col gap-3 text-xs">
           <p className="text-muted-fg">
-            Pindahkan {targetSampelForChange.length} sampel foto terpilih ke kelas produk AI yang benar:
+            Pilih produk/kelas AI tujuan untuk sampel yang salah label atau perlu dipindahkan:
           </p>
-
-          <div>
-            <label className="block text-[11px] font-bold mb-1">Kelas AI Tujuan:</label>
-            <select
-              value={targetNewClassId}
-              onChange={(e) => setTargetNewClassId(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded border-2 border-fg bg-card text-xs font-bold focus:outline-none"
+          <select
+            value={targetKelasId}
+            onChange={(e) => setTargetKelasId(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border-2 border-fg bg-bg text-fg font-semibold text-xs"
+          >
+            {kelasList.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.nama} ({k.kode_kelas})
+              </option>
+            ))}
+          </select>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMoveModalOpen(false)}
             >
-              {kelasList.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  {cls.nama} ({cls.kode_kelas})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="pt-3 border-t border-border flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setChangeClassModalOpen(false)}>
               Batal
             </Button>
-            <Button variant="admin" onClick={handleChangeClassSubmit} disabled={submitting}>
-              {submitting ? "Memindahkan..." : "Simpan Perubahan"}
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!targetKelasId || busyAction}
+              onClick={handleConfirmMoveClass}
+            >
+              Simpan Perubahan
             </Button>
           </div>
         </div>
       </Modal>
 
+      {/* Konfirmasi Hapus */}
       <ConfirmModal
-        open={Boolean(pendingDeleteIds && pendingDeleteIds.length > 0)}
-        onClose={() => setPendingDeleteIds(null)}
-        onConfirm={executeDeleteSamples}
-        loading={submitting}
-        title="Hapus Sampel Dataset?"
-        message={`Hapus ${pendingDeleteIds?.length || 0} sampel foto ini secara permanen? Tindakan ini tidak dapat dibatalkan.`}
-        confirmText="Ya, Hapus Sampel"
+        open={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={handleDeleteConfirm}
+        title="Tolak & Hapus Sampel Foto"
+        message={
+          deleteConfirm
+            ? `Apakah Anda yakin ingin menolak dan menghapus permanen ${deleteConfirm.label}?`
+            : ""
+        }
+        confirmText="Ya, Tolak & Hapus"
         variant="danger"
+        loading={busyAction}
       />
     </div>
   );
