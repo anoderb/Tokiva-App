@@ -49,33 +49,29 @@ body {
 }
 
 @media print {
-  /* Reset layout root */
+  /* Reset layout root agar hanya 1 halaman bersih tanpa sisa halaman kosong */
   html, body {
     margin: 0 !important;
     padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: white !important;
     color: black !important;
   }
 
-  /* Isolasi struk thermal HANYA saat mencetak dari ThermalReceiptModal */
-  body.printing-receipt * {
-    visibility: hidden !important;
-  }
-
-  body.printing-receipt #thermal-receipt-print-area,
-  body.printing-receipt #thermal-receipt-print-area * {
-    visibility: visible !important;
+  /* Sembunyikan seluruh elemen lain di body agar tidak memakan tinggi halaman */
+  body.printing-receipt > *:not(#thermal-receipt-print-area) {
+    display: none !important;
   }
 
   body.printing-receipt #thermal-receipt-print-area {
     display: block !important;
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: static !important;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: transparent !important;
+    background: white !important;
     box-shadow: none !important;
   }
 }

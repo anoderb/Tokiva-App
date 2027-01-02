@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { ProductImage } from "@/components/shared/product-image";
@@ -99,7 +100,7 @@ export function ThermalReceiptModal({
         width: paperWidth === "58mm" ? "210px" : "290px",
         margin: "0 auto",
       }}
-      className="bg-white text-slate-900 p-3 text-[11px] font-mono leading-tight flex flex-col gap-2"
+      className="bg-white text-slate-900 px-2.5 py-3 text-[11px] font-mono leading-snug flex flex-col gap-2"
     >
       {/* Header */}
       <div className="text-center border-b border-dashed border-slate-400 pb-2">
@@ -206,12 +207,6 @@ export function ThermalReceiptModal({
             </div>
           </>
         )}
-        {data.qrisRef && (
-          <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-            <span>Ref QRIS:</span>
-            <span>{data.qrisRef}</span>
-          </div>
-        )}
         {data.debtPaid !== undefined && data.debtPaid > 0 && (
           <div className="flex justify-between font-bold text-emerald-800">
             <span>Bayar Kas Bon:</span>
@@ -283,16 +278,19 @@ export function ThermalReceiptModal({
         </div>
       </Modal>
 
-      {open && (
-        <div id="thermal-receipt-print-area">
-          <style
-            dangerouslySetInnerHTML={{
-              __html: `@page { size: ${paperWidth === "58mm" ? "58mm" : "80mm"} auto; margin: 0; }`,
-            }}
-          />
-          <ReceiptContent />
-        </div>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div id="thermal-receipt-print-area">
+            <style
+              dangerouslySetInnerHTML={{
+                __html: `@page { size: ${paperWidth === "58mm" ? "58mm" : "80mm"} auto; margin: 2mm; }`,
+              }}
+            />
+            <ReceiptContent />
+          </div>,
+          document.body
+        )}
     </>
   );
 }
