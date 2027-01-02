@@ -40,6 +40,7 @@ export interface DatasetPhotoItem {
 }
 
 export type DatasetAcqMode = "upload" | "camera";
+export type CameraSubMode = "manual" | "burst" | "video";
 
 const MAX_VIDEO_RECORD_SECONDS = 15;
 
@@ -202,6 +203,7 @@ export function DatasetPhotoStudio({
   const { toast } = useToast();
 
   const [acqMode, setAcqMode] = useState<DatasetAcqMode>("upload");
+  const [camSubMode, setCamSubMode] = useState<CameraSubMode>("manual");
   const [selectedSudut, setSelectedSudut] = useState<string>(defaultSudut);
   const [isExtractingVideo, setIsExtractingVideo] = useState<boolean>(false);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
@@ -651,35 +653,37 @@ export function DatasetPhotoStudio({
         </div>
       </div>
 
-      {/* 2 Pilihan Sederhana: Unggah File (Foto/Video) atau Kamera */}
+      {/* 2 Pilihan Sederhana: Unggah File atau Kamera */}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
+          title="Unggah Foto atau Video"
           onClick={() => {
             setAcqMode("upload");
             stopCamera();
           }}
-          className={`py-2 px-3 rounded-sm border-2 border-fg font-heading font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`py-2 sm:py-2.5 px-2.5 rounded-sm border-2 border-fg font-heading font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer touch-manipulation whitespace-nowrap ${
             acqMode === "upload"
               ? "bg-accent text-accent-fg shadow-pop-soft"
               : "bg-card hover:bg-muted text-fg"
           }`}
         >
-          <CloudUpload className="w-4 h-4 shrink-0" />
-          <span className="truncate">Unggah File (Foto / Video)</span>
+          <CloudUpload className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span>Unggah File</span>
         </button>
 
         <button
           type="button"
+          title="Gunakan Kamera"
           onClick={() => setAcqMode("camera")}
-          className={`py-2 px-3 rounded-sm border-2 border-fg font-heading font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+          className={`py-2 sm:py-2.5 px-2.5 rounded-sm border-2 border-fg font-heading font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer touch-manipulation whitespace-nowrap ${
             acqMode === "camera"
               ? "bg-accent text-accent-fg shadow-pop-soft"
               : "bg-card hover:bg-muted text-fg"
           }`}
         >
-          <Camera className="w-4 h-4 shrink-0" />
-          <span className="truncate">Gunakan Kamera</span>
+          <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span>Kamera</span>
         </button>
       </div>
 
@@ -750,67 +754,117 @@ export function DatasetPhotoStudio({
                 MEREKAM {recordSeconds} / {MAX_VIDEO_RECORD_SECONDS} dtk
               </div>
             )}
-          </div>
-
-          {camStatus === "active" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  icon={Camera}
-                  disabled={isRecordingVideo}
-                  onClick={() => snapCamPhoto()}
-                >
-                  Foto Manual
-                </Button>
-
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isAutoBursting ? "danger" : "outline"}
-                  icon={Zap}
-                  disabled={isRecordingVideo}
-                  onClick={toggleAutoBurst}
-                >
-                  {isAutoBursting ? "Stop Burst" : "Mode Burst"}
-                </Button>
-
-                {isRecordingVideo ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="danger"
-                    icon={Square}
-                    onClick={() => stopVideoRecording(false)}
-                  >
-                    Stop Rekam ({recordSeconds} dtk)
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    icon={Video}
-                    disabled={isAutoBursting}
-                    onClick={startVideoRecording15s}
-                  >
-                    Rekam Video 15 Detik
-                  </Button>
-                )}
-              </div>
-
-              <Button
+            {camStatus === "active" && (
+              <button
                 type="button"
-                size="sm"
-                variant="ghost"
                 onClick={() => {
                   stopCamera();
                   setAcqMode("upload");
                 }}
+                className="absolute top-2 right-2 px-2.5 py-1.5 rounded bg-black/75 hover:bg-black text-white text-[11px] font-bold flex items-center gap-1 z-10 cursor-pointer touch-manipulation whitespace-nowrap"
               >
-                Tutup Kamera
-              </Button>
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>Tutup</span>
+              </button>
+            )}
+          </div>
+
+          {camStatus === "active" && (
+            <div className="space-y-2 pt-1">
+              {/* Pemilih Mode Kamera (terpisah dari tombol jepret agar tidak kepencet di HP) */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-sm border-2 border-fg bg-card">
+                {(
+                  [
+                    { id: "manual", label: "Foto", icon: Camera },
+                    { id: "burst", label: "Burst", icon: Zap },
+                    { id: "video", label: "Video 15d", icon: Video },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const activeMode = camSubMode === m.id;
+                  const locked = isAutoBursting || isRecordingVideo;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => setCamSubMode(m.id)}
+                      className={`py-1.5 sm:py-2 px-1.5 sm:px-2 rounded-[6px] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer touch-manipulation whitespace-nowrap disabled:opacity-50 ${
+                        activeMode
+                          ? "bg-fg text-bg shadow-sm"
+                          : "text-muted-fg hover:text-fg hover:bg-muted/60"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 1 Tombol Aksi Utama (Ramah Jempol Mobile, Proporsional) */}
+              {camSubMode === "manual" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => snapCamPhoto()}
+                  icon={Camera}
+                  className="w-full h-11 sm:h-12 px-3 text-xs sm:text-sm font-bold touch-manipulation"
+                >
+                  <span>Ambil Foto</span>
+                  <span className="hidden sm:inline"> ({selectedSudut})</span>
+                </Button>
+              )}
+
+              {camSubMode === "burst" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isAutoBursting ? "danger" : "primary"}
+                  onClick={toggleAutoBurst}
+                  icon={isAutoBursting ? Square : Zap}
+                  className="w-full h-11 sm:h-12 px-3 text-xs sm:text-sm font-bold touch-manipulation"
+                >
+                  {isAutoBursting ? (
+                    "Stop Auto-Burst"
+                  ) : (
+                    <>
+                      <span>Mulai Mode Burst</span>
+                      <span className="hidden sm:inline">
+                        {" "}
+                        ({(burstIntervalMs / 1000).toFixed(1)} dtk/foto)
+                      </span>
+                    </>
+                  )}
+                </Button>
+              )}
+
+              {camSubMode === "video" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isRecordingVideo ? "danger" : "primary"}
+                  onClick={
+                    isRecordingVideo
+                      ? () => stopVideoRecording(false)
+                      : startVideoRecording15s
+                  }
+                  icon={isRecordingVideo ? Square : Video}
+                  className="w-full h-11 sm:h-12 px-3 text-xs sm:text-sm font-bold touch-manipulation"
+                >
+                  {isRecordingVideo
+                    ? `Stop Rekam (${recordSeconds} / ${MAX_VIDEO_RECORD_SECONDS} dtk)`
+                    : "Mulai Rekam Video 15 Detik"}
+                </Button>
+              )}
+
+              <p className="text-[10px] text-muted-fg text-center">
+                {camSubMode === "manual"
+                  ? "Ketuk tombol di atas setiap kali ingin memotret. Pindah ke Burst atau Video di bar mode."
+                  : camSubMode === "burst"
+                    ? "Kamera memotret otomatis secara berkala sampai Anda mengetuk Stop."
+                    : "Rekam putaran kemasan hingga 15 detik; frame otomatis masuk ke daftar foto."}
+              </p>
             </div>
           )}
         </div>

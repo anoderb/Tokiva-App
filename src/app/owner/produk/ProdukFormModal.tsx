@@ -315,9 +315,9 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
           ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-border">
-          <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
-          <Button type="submit" icon={Save} disabled={submitting}>{submitting ? "Menyimpan..." : "Simpan Produk"}</Button>
+        <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2 pt-2 border-t border-border">
+          <Button type="button" variant="outline" onClick={onClose} className="w-full sm:w-auto px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-[13px] whitespace-nowrap">Batal</Button>
+          <Button type="submit" icon={Save} disabled={submitting} className="w-full sm:w-auto px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-[13px] whitespace-nowrap">{submitting ? "Menyimpan..." : "Simpan Produk"}</Button>
         </div>
       </form>
     </Modal>

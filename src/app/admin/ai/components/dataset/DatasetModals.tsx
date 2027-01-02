@@ -157,10 +157,10 @@ export function DatasetModals({
             <span>Langsung tandai terverifikasi (siap Sync ke Hugging Face tanpa masuk Tab Validasi lagi)</span>
           </label>
 
-          <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onCloseAddModal}>Batal</Button>
-            <Button type="button" variant="admin" onClick={onUploadSubmit} disabled={submitting || (modalMode === "new_class" && !formNama.trim())} className="font-bold">
-              {submitting ? "Memproses..." : `Simpan & Upload (${selectedFiles.length} Foto)`}
+          <div className="pt-3 border-t border-border grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onCloseAddModal} className="w-full sm:w-auto px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-[13px] whitespace-nowrap">Batal</Button>
+            <Button type="button" variant="admin" onClick={onUploadSubmit} disabled={submitting || (modalMode === "new_class" && !formNama.trim())} className="w-full sm:w-auto px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap">
+              {submitting ? "Memproses..." : `Simpan (${selectedFiles.length} Foto)`}
             </Button>
           </div>
         </div>
