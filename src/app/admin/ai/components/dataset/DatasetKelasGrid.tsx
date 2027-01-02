@@ -82,7 +82,7 @@ export function DatasetKelasGrid({
           const target = cls.target_foto || 200;
           const pct = target > 0 ? Math.min(100, Math.round((currentTotal / target) * 100)) : 0;
           const hfCount = cls.jml_hf || cls.foto_tersinkron_hf || 0;
-          const verifiedCount = cls.jml_terverifikasi || 0;
+          const verifiedSbCount = (cls as any).jml_supabase ?? cls.jml_terverifikasi ?? 0;
 
           return (
             <div
@@ -122,8 +122,18 @@ export function DatasetKelasGrid({
                 </div>
 
                 <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                  <span className="px-1.5 py-0.5 rounded bg-lime-100 text-lime-800 border border-lime-300">SB: {verifiedCount}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300">HF: {hfCount}</span>
+                  <span
+                    title="Sampel terverifikasi di Supabase (siap sinkronisasi ke HF)"
+                    className="px-1.5 py-0.5 rounded bg-lime-100 text-lime-800 border border-lime-300"
+                  >
+                    SB: {verifiedSbCount}
+                  </span>
+                  <span
+                    title="Sampel sudah tersinkron ke Hugging Face Hub"
+                    className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300"
+                  >
+                    HF: {hfCount}
+                  </span>
                 </div>
               </div>
 

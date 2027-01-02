@@ -111,8 +111,6 @@ export function TabLogInferensi({
   const [selectedLog, setSelectedLog] = useState<any | null>(null);
   const [promoteLog, setPromoteLog] = useState<any | null>(null);
   const [promoteKelasId, setPromoteKelasId] = useState<string>("");
-  const [batchPromoteIds, setBatchPromoteIds] = useState<string[] | null>(null);
-  const [batchPromoteKelasId, setBatchPromoteKelasId] = useState<string>("");
 
   const [koreksiLog, setKoreksiLog] = useState<any | null>(null);
   const [koreksiFlag, setKoreksiFlag] = useState<boolean>(true);
@@ -344,21 +342,55 @@ export function TabLogInferensi({
     setSelectedModalIds([]);
   };
 
-  const openPromoteModal = (log: any) => {
-    const defaultKelas =
+  const openPromoteOrQuickSend = async (log: any) => {
+    const resolvedKelas =
       log.produk_asli?.ai_kelas_id ||
       log.prediksi_kelas_id ||
       activeProductGroup?.kelas_id ||
-      kelasList[0]?.id ||
       "";
-    setPromoteKelasId(defaultKelas);
+    if (resolvedKelas) {
+      setSubmittingAction(true);
+      try {
+        await aiService.jadikanDataLatihDariLog(log.id, resolvedKelas, "admin", false);
+        toast.success("Cuplikan dikirim ke antrean Validasi & Kurasi.");
+        handleRefreshAll();
+      } catch (err: any) {
+        toast.error(err?.message || "Gagal mengirim cuplikan ke antrean kurasi");
+      } finally {
+        setSubmittingAction(false);
+      }
+      return;
+    }
+
+    setPromoteKelasId(sortedKelasOptions[0]?.id || "");
     setPromoteLog(log);
   };
 
-  const openBatchPromoteModal = (ids: string[], defaultKelasId = "") => {
+  const handleQuickBatchSend = async (ids: string[], defaultKelasId = "") => {
     if (!ids.length) return;
-    setBatchPromoteIds(ids);
-    setBatchPromoteKelasId(defaultKelasId);
+    setSubmittingAction(true);
+    try {
+      const res = await aiService.jadikanDataLatihBatch(
+        ids,
+        defaultKelasId || null,
+        false,
+        "admin"
+      );
+      const skipped =
+        (res.jumlah_dilewati_duplikat || 0) +
+        (res.jumlah_tanpa_foto || 0) +
+        (res.jumlah_tanpa_kelas || 0);
+      toast.success(
+        `${res.jumlah_berhasil} cuplikan dikirim ke Validasi & Kurasi${
+          skipped > 0 ? ` (${skipped} dilewati)` : ""
+        }`
+      );
+      handleRefreshAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Gagal mengirim cuplikan batch ke Validasi & Kurasi");
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
   const openKoreksiModal = (log: any) => {
@@ -385,44 +417,15 @@ export function TabLogInferensi({
         promoteLog.id,
         promoteKelasId,
         "admin",
-        true
+        false
       );
       toast.success(
-        "Cuplikan log langsung masuk dataset terverifikasi (siap sinkronisasi HF)!"
+        "Cuplikan dikirim ke antrean Validasi & Kurasi untuk diperiksa!"
       );
       setPromoteLog(null);
       handleRefreshAll();
     } catch (err: any) {
-      toast.error(err?.message || "Gagal mempromosikan log menjadi sampel latih");
-    } finally {
-      setSubmittingAction(false);
-    }
-  };
-
-  const handleConfirmBatchPromote = async () => {
-    if (!batchPromoteIds || batchPromoteIds.length === 0) return;
-
-    setSubmittingAction(true);
-    try {
-      const res = await aiService.jadikanDataLatihBatch(
-        batchPromoteIds,
-        batchPromoteKelasId || null,
-        true,
-        "admin"
-      );
-      const skipped =
-        (res.jumlah_dilewati_duplikat || 0) +
-        (res.jumlah_tanpa_foto || 0) +
-        (res.jumlah_tanpa_kelas || 0);
-      toast.success(
-        `${res.jumlah_berhasil} cuplikan masuk dataset terverifikasi${
-          skipped > 0 ? ` (${skipped} dilewati karena sudah ada/tanpa foto)` : ""
-        }`
-      );
-      setBatchPromoteIds(null);
-      handleRefreshAll();
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal menambahkan batch cuplikan ke data latih");
+      toast.error(err?.message || "Gagal mengirim cuplikan ke Validasi & Kurasi");
     } finally {
       setSubmittingAction(false);
     }
@@ -538,13 +541,13 @@ export function TabLogInferensi({
                   icon={Plus}
                   disabled={submittingAction}
                   onClick={() =>
-                    openBatchPromoteModal(
+                    handleQuickBatchSend(
                       selectedEligibleIds,
                       defaultKelasForBatch
                     )
                   }
                 >
-                  Tambah Data Latih ({selectedEligibleIds.length})
+                  Kirim ke Kurasi ({selectedEligibleIds.length})
                 </Button>
               )}
               <Button
@@ -695,18 +698,24 @@ export function TabLogInferensi({
 
               {log.foto_cuplikan &&
                 (alreadyPromoted ? (
-                  <Badge variant="green" className="text-[10px]">
-                    <Check className="w-3 h-3 inline mr-0.5" /> Masuk Dataset
-                  </Badge>
+                  log.sampel_terverifikasi ? (
+                    <Badge variant="green" className="text-[10px]">
+                      <Check className="w-3 h-3 inline mr-0.5" /> Di Dataset
+                    </Badge>
+                  ) : (
+                    <Badge variant="yellow" className="text-[10px]">
+                      Di Validasi &amp; Kurasi
+                    </Badge>
+                  )
                 ) : (
                   <button
                     type="button"
-                    onClick={() => openPromoteModal(log)}
+                    onClick={() => openPromoteOrQuickSend(log)}
                     disabled={submittingAction}
                     className="px-2 py-1 rounded-sm border-2 border-fg bg-card hover:bg-admin hover:text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
-                    title="Konfirmasi kelas & langsung masukkan dataset terverifikasi"
+                    title="Kirim cuplikan ke tab Validasi & Kurasi"
                   >
-                    <Plus className="w-3 h-3" /> Data Latih
+                    <Plus className="w-3 h-3" /> Kurasi
                   </button>
                 ))}
 
@@ -833,7 +842,7 @@ export function TabLogInferensi({
               </h4>
             </div>
             <p className="text-xs text-muted-fg mt-0.5">
-              Hanya deteksi dari transaksi dibayar yang tercatat. Gunakan <strong>Koreksi</strong> bila deteksi AI salah, <strong>+ Data Latih</strong> untuk verifikasi ke dataset, atau centang baris untuk aksi massal.
+              Hanya deteksi dari transaksi dibayar yang tercatat. Gunakan <strong>Koreksi</strong> bila deteksi AI salah, atau <strong>+ Kurasi</strong> untuk mengirim cuplikan ke antrean <strong>Validasi &amp; Kurasi</strong> sebelum masuk Dataset Master.
             </p>
           </div>
 
@@ -1354,11 +1363,11 @@ export function TabLogInferensi({
                   onClick={() => {
                     const target = selectedLog;
                     setSelectedLog(null);
-                    openPromoteModal(target);
+                    void openPromoteOrQuickSend(target);
                   }}
                   className="font-bold"
                 >
-                  Jadikan Data Latih
+                  Kirim ke Kurasi
                 </Button>
               )}
             </div>
@@ -1366,12 +1375,12 @@ export function TabLogInferensi({
         </Modal>
       )}
 
-      {/* Modal Konfirmasi Kelas Tujuan Single Log */}
+      {/* Modal Fallback Pilih Kelas (Hanya jika kelas belum terpetakan) */}
       {promoteLog && (
         <Modal
           open={!!promoteLog}
           onClose={() => setPromoteLog(null)}
-          title="Tambahkan Cuplikan ke Dataset Terverifikasi"
+          title="Pilih Kelas Tujuan untuk Validasi & Kurasi"
           className="max-w-md"
         >
           <div className="space-y-3 text-xs font-body">
@@ -1403,7 +1412,7 @@ export function TabLogInferensi({
 
             <div>
               <label className="block text-[11px] font-bold mb-1">
-                Kelas AI Tujuan (Langsung Siap Sync Hugging Face):
+                Kelas AI Tujuan (Akan masuk antrean Validasi &amp; Kurasi):
               </label>
               <select
                 value={promoteKelasId}
@@ -1428,57 +1437,7 @@ export function TabLogInferensi({
                 disabled={submittingAction || !promoteKelasId}
                 className="font-bold"
               >
-                {submittingAction ? "Menyimpan..." : "Simpan & Langsung Verifikasi"}
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {/* Modal Tambah Batch ke Data Latih */}
-      {batchPromoteIds && (
-        <Modal
-          open={!!batchPromoteIds}
-          onClose={() => setBatchPromoteIds(null)}
-          title={`Tambah ${batchPromoteIds.length} Cuplikan ke Dataset Terverifikasi`}
-          className="max-w-md"
-        >
-          <div className="space-y-3 text-xs font-body">
-            <p className="text-muted-fg">
-              Seluruh cuplikan yang dipilih akan langsung dimasukkan sebagai sampel latih terverifikasi (siap sinkronisasi Hugging Face).
-            </p>
-            <div>
-              <label className="block text-[11px] font-bold mb-1">
-                Kelas AI Tujuan:
-              </label>
-              <select
-                value={batchPromoteKelasId}
-                onChange={(e) => setBatchPromoteKelasId(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-sm border-2 border-fg bg-card text-xs font-bold focus:outline-none"
-              >
-                <option value="">
-                  Otomatis ikuti kelas prediksi / koreksi tiap log
-                </option>
-                {sortedKelasOptions.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    Masukkan semua ke: {k.nama} ({k.kode_kelas})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="pt-3 border-t border-border flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setBatchPromoteIds(null)}>
-                Batal
-              </Button>
-              <Button
-                variant="admin"
-                disabled={submittingAction}
-                onClick={handleConfirmBatchPromote}
-              >
-                {submittingAction
-                  ? "Menyimpan..."
-                  : `Simpan ${batchPromoteIds.length} Foto ke Dataset`}
+                {submittingAction ? "Mengirim..." : "Kirim ke Validasi & Kurasi"}
               </Button>
             </div>
           </div>

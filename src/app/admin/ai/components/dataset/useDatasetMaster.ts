@@ -96,7 +96,13 @@ export function useDatasetMaster({ kelasList, onRefresh }: { kelasList: AIKelas[
       setSelectedPhotoIds([]);
       try {
         const res = await aiService.getSampelList(
-          { kelas_id: cls.id, lokasi_simpan: targetFilter === "semua" ? undefined : targetFilter, page: targetPage, limit: targetLimit },
+          {
+            kelas_id: cls.id,
+            terverifikasi: true,
+            lokasi_simpan: targetFilter === "semua" ? undefined : targetFilter,
+            page: targetPage,
+            limit: targetLimit,
+          },
           "admin"
         );
         const items = res.items || [];

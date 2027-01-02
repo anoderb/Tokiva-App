@@ -65,22 +65,24 @@ export function TabDatasetMaster({ kelasList, totalSampel, hfStats, onRefresh }:
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-border text-xs">
           <div>
-            <span className="text-muted-fg block">Total Citra Sistem:</span>
-            <span className="font-bold font-mono">{totalSampel.toLocaleString("id-ID")} Foto</span>
+            <span className="text-muted-fg block">Total Citra Terverifikasi:</span>
+            <span className="font-bold font-mono">{(hfStats?.total_terverifikasi ?? totalSampel).toLocaleString("id-ID")} Foto</span>
           </div>
           <div>
             <span className="text-muted-fg block">Tersinkron ke Hub:</span>
             <span className="font-bold font-mono text-sky-600 dark:text-sky-400">{totalSyncedHf.toLocaleString("id-ID")} Foto</span>
           </div>
           <div>
-            <span className="text-muted-fg block">Pending Sync Supabase:</span>
+            <span className="text-muted-fg block">Siap Sync Supabase:</span>
             <span className="font-bold font-mono text-amber-600 dark:text-amber-400">
-              {Math.max(0, totalSampel - totalSyncedHf).toLocaleString("id-ID")} Foto
+              {(hfStats?.total_siap_sync_hf ?? Math.max(0, totalSampel - totalSyncedHf)).toLocaleString("id-ID")} Foto
             </span>
           </div>
           <div>
-            <span className="text-muted-fg block">Status Repository:</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">🟢 Terhubung &amp; Valid</span>
+            <span className="text-muted-fg block">Menunggu Kurasi (Belum Masuk):</span>
+            <span className="font-bold font-mono text-muted-fg">
+              {(hfStats?.total_menunggu_validasi ?? 0).toLocaleString("id-ID")} Foto
+            </span>
           </div>
         </div>
       </div>

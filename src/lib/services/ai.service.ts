@@ -620,7 +620,7 @@ export const aiService = {
     logId: string,
     kelas_id?: string,
     prefix: 'owner' | 'admin' = 'admin',
-    terverifikasi = true
+    terverifikasi = false
   ): Promise<any> {
     return api.post(`/${prefix}/ai/log-inferensi/${logId}/jadikan-sampel`, {
       kelas_id: kelas_id || undefined,
@@ -631,7 +631,7 @@ export const aiService = {
   jadikanDataLatihBatch(
     log_ids: string[],
     kelas_id?: string | null,
-    terverifikasi = true,
+    terverifikasi = false,
     prefix: 'admin' = 'admin'
   ): Promise<{
     jumlah_berhasil: number;

@@ -29,8 +29,8 @@ import { TabLogInferensi } from "./components/TabLogInferensi";
 
 export type AdminAiTab =
   | "ringkasan"
-  | "dataset"
   | "validasi"
+  | "dataset"
   | "eksperimen"
   | "evaluasi"
   | "deploy"
@@ -38,8 +38,8 @@ export type AdminAiTab =
 
 const VALID_TABS: AdminAiTab[] = [
   "ringkasan",
-  "dataset",
   "validasi",
+  "dataset",
   "eksperimen",
   "evaluasi",
   "deploy",
@@ -142,8 +142,8 @@ function AdminAIManagementContent() {
 
   const tabs: Array<{ id: AdminAiTab; label: string; icon: any; count?: number | string }> = [
     { id: "ringkasan", label: "Ringkasan", icon: Brain },
-    { id: "dataset", label: "Dataset Master", icon: FolderKanban, count: kelasList.length },
     { id: "validasi", label: "Validasi & Kurasi", icon: CheckSquare, count: hfStats?.total_menunggu_validasi ?? 0 },
+    { id: "dataset", label: "Dataset Master", icon: FolderKanban, count: kelasList.length },
     { id: "eksperimen", label: "Eksperimen & Kaggle", icon: Zap },
     { id: "evaluasi", label: "Evaluasi Model", icon: BarChart3 },
     { id: "deploy", label: "Model & Sandbox", icon: Rocket, count: models.length },
@@ -233,20 +233,20 @@ function AdminAIManagementContent() {
             />
           )}
 
-          {activeTab === "dataset" && (
-            <TabDatasetMaster
-              kelasList={kelasList}
-              totalSampel={totalSampel}
-              hfStats={hfStats}
-              onRefresh={loadAllData}
-            />
-          )}
-
           {activeTab === "validasi" && (
             <TabValidasiKurasi
               kelasList={kelasList}
               sampelList={[]}
               totalSampel={totalSampel}
+              onRefresh={loadAllData}
+            />
+          )}
+
+          {activeTab === "dataset" && (
+            <TabDatasetMaster
+              kelasList={kelasList}
+              totalSampel={totalSampel}
+              hfStats={hfStats}
               onRefresh={loadAllData}
             />
           )}
