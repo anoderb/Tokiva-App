@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,19 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
     onClose, onChangeFormData, onChangeNewSatuan, onChangeDatasetFiles, onOpenBarcodeScanner,
     onBarcodeLookupMaster, onSubmit,
   } = props;
+
+  const [showSatuanDraft, setShowSatuanDraft] = useState(true);
+
+  useEffect(() => {
+    if (open) {
+      setShowSatuanDraft(true);
+    }
+  }, [open]);
+
+  const handleDismissSatuanDraft = () => {
+    onChangeNewSatuan({ nama_satuan: "", isi_konversi: 0, harga_jual: 0, barcode: "" });
+    setShowSatuanDraft(false);
+  };
 
   return (
     <Modal
@@ -170,8 +184,8 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
             active={open}
             items={datasetFiles}
             onChangeItems={onChangeDatasetFiles}
-            title="Metode Pengambilan Citra (Bahan Latih AI)"
-            subtitle="Wajib minimal 1 foto / frame untuk mengenalkan produk pada AI Vision kasir"
+            title="Foto Produk (Untuk Tampilan & Deteksi AI)"
+            subtitle="Unggah beberapa foto/video sekaligus atau ambil langsung menggunakan kamera."
             videoFrameCount={10}
             burstIntervalMs={1200}
             requiredHint={!editingProduct}
@@ -224,10 +238,26 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
         </div>
 
         <div className="p-3 rounded-lg border-2 border-border space-y-2.5">
-          <div className="font-heading font-bold text-xs flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-accent" />
-            <span>Konversi Multi-Satuan Grosir (Dus / Renceng / Karton)</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-heading font-bold text-xs flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-accent" />
+              <span>Konversi Multi-Satuan Grosir (Dus / Renceng / Karton)</span>
+            </div>
+            {!showSatuanDraft && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  onChangeNewSatuan({ nama_satuan: "Dus", isi_konversi: 24, harga_jual: 0, barcode: "" });
+                  setShowSatuanDraft(true);
+                }}
+              >
+                Tambah Satuan Grosir
+              </Button>
+            )}
           </div>
+
           {satuanList.length > 0 && (
             <div className="space-y-1.5">
               {satuanList.map((s) => (
@@ -240,12 +270,49 @@ export function ProdukFormModal(props: ProdukFormModalProps) {
               ))}
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
-            <input value={newSatuan.nama_satuan} onChange={(e) => onChangeNewSatuan((p) => ({ ...p, nama_satuan: e.target.value }))} placeholder="Nama (Dus/Renceng)" className="px-2.5 py-1.5 border border-border rounded bg-card" />
-            <NumberInput min={2} blankZero value={newSatuan.isi_konversi} onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, isi_konversi: v }))} placeholder={`Isi (${formData.satuan_dasar})`} className="px-2.5 py-1.5 border border-border rounded bg-card" />
-            <NumberInput blankZero value={newSatuan.harga_jual} onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, harga_jual: v }))} placeholder="Harga Jual Grosir" className="px-2.5 py-1.5 border border-border rounded bg-card" />
-            <Button type="button" size="sm" variant="outline" onClick={props.onAddSatuan}>+ Satuan</Button>
-          </div>
+
+          {showSatuanDraft ? (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 items-center">
+              <input
+                value={newSatuan.nama_satuan}
+                onChange={(e) => onChangeNewSatuan((p) => ({ ...p, nama_satuan: e.target.value }))}
+                placeholder="Nama (Dus/Renceng)"
+                className="sm:col-span-3 px-2.5 py-1.5 border border-border rounded bg-card"
+              />
+              <NumberInput
+                min={2}
+                blankZero
+                value={newSatuan.isi_konversi}
+                onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, isi_konversi: v }))}
+                placeholder={`Isi (${formData.satuan_dasar})`}
+                className="sm:col-span-3 px-2.5 py-1.5 border border-border rounded bg-card"
+              />
+              <NumberInput
+                blankZero
+                value={newSatuan.harga_jual}
+                onValueChange={(v) => onChangeNewSatuan((p) => ({ ...p, harga_jual: v }))}
+                placeholder="Harga Jual Grosir"
+                className="sm:col-span-3 px-2.5 py-1.5 border border-border rounded bg-card"
+              />
+              <div className="sm:col-span-3 flex items-center gap-1.5">
+                <Button type="button" size="sm" variant="outline" onClick={props.onAddSatuan} className="flex-1">
+                  Simpan Satuan
+                </Button>
+                <button
+                  type="button"
+                  onClick={handleDismissSatuanDraft}
+                  title="Hapus baris konversi satuan ini jika tidak digunakan"
+                  className="p-2 rounded border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer shrink-0 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : satuanList.length === 0 ? (
+            <p className="text-[11px] text-muted-fg">
+              Tidak menggunakan satuan grosir (hanya dijual eceran per {formData.satuan_dasar || "pcs"}).
+            </p>
+          ) : null}
         </div>
 
         <div className="flex justify-end gap-2 pt-2 border-t border-border">

@@ -1,6 +1,33 @@
 import { api } from '../api';
 import type { AIKelas, AIKelasEmbedding, AIModel, AISampel, PaginatedResponse } from '@/types/api';
 
+export interface LogInferensiProdukSummaryItem {
+  kelas_id: string | null;
+  kode_kelas: string | null;
+  nama: string;
+  kategori: string | null;
+  total_log: number;
+  diterima_count: number;
+  koreksi_count: number;
+  siap_data_latih_count: number;
+  sudah_dataset_count: number;
+  avg_skor_yakin: number;
+  latest_waktu: string | null;
+  thumbnail_url: string | null;
+}
+
+export interface LogInferensiProdukSummaryResponse {
+  items: LogInferensiProdukSummaryItem[];
+  summary: {
+    total_produk: number;
+    total_log: number;
+    total_diterima: number;
+    total_koreksi: number;
+    total_siap_latih: number;
+  };
+  versi_models: string[];
+}
+
 export interface SampelKelasSummaryItem {
   kelas_id: string | null;
   kode_kelas: string | null;
@@ -552,12 +579,28 @@ export const aiService = {
     params?: {
       butuh_koreksi?: boolean;
       versi_model?: string;
+      kelas_id?: string;
       limit?: number;
       page?: number;
     },
     prefix: 'owner' | 'admin' = 'owner'
   ): Promise<PaginatedResponse<any>> {
     return api.get(`/${prefix}/ai/log-inferensi`, params);
+  },
+
+  getLogInferensiGroupSummary(
+    params?: {
+      butuh_koreksi?: boolean;
+      versi_model?: string;
+      kelas_id?: string;
+      search?: string;
+    },
+    prefix: 'owner' | 'admin' = 'admin'
+  ): Promise<LogInferensiProdukSummaryResponse> {
+    return api.get<LogInferensiProdukSummaryResponse>(
+      `/${prefix}/ai/log-inferensi/ringkasan-produk`,
+      params
+    );
   },
 
   getRingkasanAkurasi(
@@ -583,6 +626,39 @@ export const aiService = {
       kelas_id: kelas_id || undefined,
       terverifikasi,
     });
+  },
+
+  jadikanDataLatihBatch(
+    log_ids: string[],
+    kelas_id?: string | null,
+    terverifikasi = true,
+    prefix: 'admin' = 'admin'
+  ): Promise<{
+    jumlah_berhasil: number;
+    jumlah_dilewati_duplikat: number;
+    jumlah_tanpa_foto: number;
+    jumlah_tanpa_kelas: number;
+  }> {
+    return api.post(`/${prefix}/ai/log-inferensi/jadikan-sampel-batch`, {
+      log_ids,
+      kelas_id: kelas_id || undefined,
+      terverifikasi,
+    });
+  },
+
+  koreksiLogInferensi(
+    logId: string,
+    payload: { kelas_id?: string; butuh_koreksi?: boolean },
+    prefix: 'admin' = 'admin'
+  ): Promise<any> {
+    return api.put(`/${prefix}/ai/log-inferensi/${logId}/koreksi`, payload);
+  },
+
+  deleteLogInferensiBatch(
+    log_ids: string[],
+    prefix: 'admin' = 'admin'
+  ): Promise<{ jumlah_dihapus: number }> {
+    return api.post(`/${prefix}/ai/log-inferensi/hapus-batch`, { log_ids });
   },
 
   // Hybrid Visual Embedding (Model v2)

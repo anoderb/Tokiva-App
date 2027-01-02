@@ -24,12 +24,13 @@ import {
   Trash2,
   X,
   Star,
-  Sparkles,
   Loader2,
   AlertTriangle,
   Maximize2,
   ChevronLeft,
   ChevronRight,
+  Square,
+  Zap,
 } from "lucide-react";
 
 export interface DatasetPhotoItem {
@@ -38,9 +39,12 @@ export interface DatasetPhotoItem {
   sudut: string;
 }
 
-export type DatasetAcqMode = "files" | "video" | "camera_burst";
+export type DatasetAcqMode = "upload" | "camera";
+
+const MAX_VIDEO_RECORD_SECONDS = 15;
 
 const DEFAULT_SUDUT_OPTIONS = [
+  "Acak (Random)",
   "Depan (Front)",
   "Belakang (Back)",
   "Samping Kiri (Left)",
@@ -49,8 +53,30 @@ const DEFAULT_SUDUT_OPTIONS = [
   "Bawah (Bottom)",
   "Sudut Miring 45°",
   "360° Keliling",
-  "Acak (Random)",
 ];
+
+function captureVideoElementToBase64(video: HTMLVideoElement): string | null {
+  if (video.videoWidth === 0 || video.videoHeight === 0) return null;
+  const canvas = document.createElement("canvas");
+  let targetW = video.videoWidth;
+  let targetH = video.videoHeight;
+  const maxDim = 640;
+  if (targetW > maxDim || targetH > maxDim) {
+    if (targetW >= targetH) {
+      targetH = Math.round((targetH * maxDim) / targetW);
+      targetW = maxDim;
+    } else {
+      targetW = Math.round((targetW * maxDim) / targetH);
+      targetH = maxDim;
+    }
+  }
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, targetW, targetH);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
 
 async function extractVideoFrames(file: File, numFrames = 12): Promise<DatasetPhotoItem[]> {
   return new Promise((resolve, reject) => {
@@ -160,9 +186,9 @@ export function DatasetPhotoStudio({
   active,
   items,
   onChangeItems,
-  title = "Bahan Latih AI Vision (Foto Produk Multi-Sudut)",
-  subtitle = "Kumpulkan sampel foto kemasan produk dari galeri, video 360°, atau kamera burst.",
-  defaultSudut = "Depan (Front)",
+  title = "Foto & Video Produk (Bahan Latih AI)",
+  subtitle = "Unggah foto/video dari perangkat atau ambil langsung dengan kamera.",
+  defaultSudut = "Acak (Random)",
   sudutOptions = DEFAULT_SUDUT_OPTIONS,
   videoFrameCount = 12,
   burstIntervalMs = 1200,
@@ -175,7 +201,7 @@ export function DatasetPhotoStudio({
 }: DatasetPhotoStudioProps) {
   const { toast } = useToast();
 
-  const [acqMode, setAcqMode] = useState<DatasetAcqMode>("files");
+  const [acqMode, setAcqMode] = useState<DatasetAcqMode>("upload");
   const [selectedSudut, setSelectedSudut] = useState<string>(defaultSudut);
   const [isExtractingVideo, setIsExtractingVideo] = useState<boolean>(false);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
@@ -185,26 +211,57 @@ export function DatasetPhotoStudio({
   const [camError, setCamError] = useState<string | null>(null);
   const [isCamDenied, setIsCamDenied] = useState<boolean>(false);
   const [isAutoBursting, setIsAutoBursting] = useState<boolean>(false);
+  const [isRecordingVideo, setIsRecordingVideo] = useState<boolean>(false);
+  const [recordSeconds, setRecordSeconds] = useState<number>(0);
 
   const camVideoRef = useRef<HTMLVideoElement | null>(null);
   const camStreamRef = useRef<MediaStream | null>(null);
   const camSessionRef = useRef<number>(0);
   const burstIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const snapCamPhotoRef = useRef<() => void>(() => {});
+  const recordTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordFrameRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordStopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedCountRef = useRef<number>(0);
+  const snapCamPhotoRef = useRef<(customSudut?: string, silent?: boolean) => void>(() => {});
 
-  const stopBurstCam = useCallback(() => {
+  const clearRecordTimers = useCallback(() => {
+    if (recordTickRef.current) {
+      clearInterval(recordTickRef.current);
+      recordTickRef.current = null;
+    }
+    if (recordFrameRef.current) {
+      clearInterval(recordFrameRef.current);
+      recordFrameRef.current = null;
+    }
+    if (recordStopTimeoutRef.current) {
+      clearTimeout(recordStopTimeoutRef.current);
+      recordStopTimeoutRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    mediaRecorderRef.current = null;
+    setIsRecordingVideo(false);
+    setRecordSeconds(0);
+  }, []);
+
+  const stopCamera = useCallback(() => {
     camSessionRef.current += 1;
     if (burstIntervalRef.current) {
       clearInterval(burstIntervalRef.current);
       burstIntervalRef.current = null;
     }
     setIsAutoBursting(false);
+    clearRecordTimers();
     releaseCameraStream(camStreamRef.current, camVideoRef.current);
     camStreamRef.current = null;
     setCamStatus("idle");
-  }, []);
+  }, [clearRecordTimers]);
 
-  const startBurstCam = useCallback(
+  const startCamera = useCallback(
     async (isUserGesture = false) => {
       const sessionId = ++camSessionRef.current;
       releaseCameraStream(camStreamRef.current, camVideoRef.current);
@@ -241,7 +298,7 @@ export function DatasetPhotoStudio({
 
         markCameraConsentGranted();
         setCamStatus("active");
-        toast.info("Kamera aktif. Posisikan produk lalu ambil foto.");
+        toast.info("Kamera siap. Pilih foto manual, auto-burst, atau rekam 15 detik.");
       } catch (err: unknown) {
         if (sessionId !== camSessionRef.current) return;
         const { message, isPermissionDenied } = formatCameraError(err);
@@ -258,15 +315,15 @@ export function DatasetPhotoStudio({
   );
 
   useEffect(() => {
-    if (!active || acqMode !== "camera_burst") {
-      stopBurstCam();
+    if (!active || acqMode !== "camera") {
+      stopCamera();
       return;
     }
 
     let cancelled = false;
     const sessionId = ++camSessionRef.current;
 
-    const initBurstCam = async () => {
+    const initCam = async () => {
       const consent = await checkCameraConsentState();
       if (cancelled || sessionId !== camSessionRef.current) return;
 
@@ -282,7 +339,7 @@ export function DatasetPhotoStudio({
       if (consent === "denied") {
         resetCameraConsent();
         setCamError(
-          "Izin akses kamera ditolak oleh browser. Aktifkan izin kamera agar Mode Burst dapat berjalan."
+          "Izin akses kamera ditolak oleh browser. Aktifkan izin kamera untuk mengambil foto atau video."
         );
         setIsCamDenied(true);
         setCamStatus("error");
@@ -294,20 +351,20 @@ export function DatasetPhotoStudio({
         return;
       }
 
-      await startBurstCam(false);
+      await startCamera(false);
     };
 
-    initBurstCam();
+    initCam();
 
     return () => {
       cancelled = true;
-      stopBurstCam();
+      stopCamera();
     };
-  }, [active, acqMode, startBurstCam, stopBurstCam]);
+  }, [active, acqMode, startCamera, stopCamera]);
 
   useEffect(() => {
     if (!active) {
-      setAcqMode("files");
+      setAcqMode("upload");
       setSelectedIndices([]);
       setPreviewIndex(null);
     }
@@ -337,122 +394,183 @@ export function DatasetPhotoStudio({
     return () => window.removeEventListener("keydown", handleArrowNav);
   }, [previewIndex, items.length]);
 
-  const snapCamPhoto = useCallback(() => {
-    if (!camVideoRef.current) return;
-    const video = camVideoRef.current;
-    if (video.videoWidth === 0 || video.videoHeight === 0) return;
+  const snapCamPhoto = useCallback(
+    (customSudut?: string, silent = false) => {
+      if (!camVideoRef.current) return;
+      const base64 = captureVideoElementToBase64(camVideoRef.current);
+      if (!base64) return;
 
-    const canvas = document.createElement("canvas");
-    let targetW = video.videoWidth;
-    let targetH = video.videoHeight;
-    const maxDim = 640;
-    if (targetW > maxDim || targetH > maxDim) {
-      if (targetW >= targetH) {
-        targetH = Math.round((targetH * maxDim) / targetW);
-        targetW = maxDim;
-      } else {
-        targetW = Math.round((targetW * maxDim) / targetH);
-        targetH = maxDim;
+      const labelSudut = customSudut || selectedSudut;
+      onChangeItems((prev) => [
+        ...prev,
+        {
+          name: `snap_${Date.now()}_${prev.length + 1}.jpg`,
+          base64,
+          sudut: labelSudut,
+        },
+      ]);
+
+      if (allowCoverSelect && !coverBase64 && onSelectCover) {
+        onSelectCover(base64);
       }
-    }
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, targetW, targetH);
-    const base64 = canvas.toDataURL("image/jpeg", 0.85);
 
-    onChangeItems((prev) => [
-      ...prev,
-      {
-        name: `snap_${Date.now()}_${prev.length + 1}.jpg`,
-        base64,
-        sudut: selectedSudut,
-      },
-    ]);
-
-    if (allowCoverSelect && !coverBase64 && onSelectCover) {
-      onSelectCover(base64);
-    }
-
-    toast.success(`Foto sudut "${selectedSudut}" tersimpan!`);
-  }, [selectedSudut, onChangeItems, allowCoverSelect, coverBase64, onSelectCover, toast]);
+      if (!silent) {
+        toast.success(`Foto (${labelSudut}) tersimpan!`);
+      }
+    },
+    [selectedSudut, onChangeItems, allowCoverSelect, coverBase64, onSelectCover, toast]
+  );
 
   useEffect(() => {
     snapCamPhotoRef.current = snapCamPhoto;
   }, [snapCamPhoto]);
 
   const toggleAutoBurst = () => {
+    if (isRecordingVideo) return;
     if (isAutoBursting) {
       if (burstIntervalRef.current) {
         clearInterval(burstIntervalRef.current);
         burstIntervalRef.current = null;
       }
       setIsAutoBursting(false);
-      toast.info("Auto Burst dihentikan.");
+      toast.info("Mode burst dihentikan.");
     } else {
       setIsAutoBursting(true);
-      snapCamPhotoRef.current();
+      snapCamPhotoRef.current(selectedSudut, true);
       burstIntervalRef.current = setInterval(() => {
-        snapCamPhotoRef.current();
+        snapCamPhotoRef.current(selectedSudut, true);
       }, burstIntervalMs);
       toast.info(
-        `Auto Burst aktif (1 frame / ${(burstIntervalMs / 1000).toFixed(1)} dtk). Putar produk perlahan.`
+        `Mode burst aktif (foto tiap ${(burstIntervalMs / 1000).toFixed(1)} dtk). Putar produk perlahan.`
       );
     }
   };
 
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    if (!file.type.startsWith("video/")) {
-      toast.error("File harus berupa video (MP4, WebM, MOV)");
-      return;
-    }
-
-    setIsExtractingVideo(true);
-    try {
-      toast.info(`Menganalisis video dan mengekstrak ${videoFrameCount} frame...`);
-      const frames = await extractVideoFrames(file, videoFrameCount);
-      onChangeItems((prev) => [...prev, ...frames]);
-      if (allowCoverSelect && !coverBase64 && frames.length > 0 && onSelectCover) {
-        onSelectCover(frames[0].base64);
+  const stopVideoRecording = useCallback(
+    (completed = false) => {
+      if (recordedCountRef.current === 0) {
+        snapCamPhotoRef.current("360° Keliling", true);
+        recordedCountRef.current = 1;
       }
-      toast.success(`Sukses mengekstrak ${frames.length} frame citra dari video 360°!`);
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal memproses video");
-    } finally {
-      setIsExtractingVideo(false);
+      const totalCaptured = recordedCountRef.current;
+      clearRecordTimers();
+      toast.success(
+        completed
+          ? `Rekaman 15 detik selesai (${totalCaptured} foto tersimpan).`
+          : `Rekaman dihentikan (${totalCaptured} foto tersimpan).`
+      );
+    },
+    [clearRecordTimers, toast]
+  );
+
+  const startVideoRecording15s = () => {
+    if (!camStreamRef.current || isAutoBursting || isRecordingVideo) return;
+
+    recordedCountRef.current = 0;
+    setIsRecordingVideo(true);
+    setRecordSeconds(0);
+
+    // Jalankan MediaRecorder bila didukung browser sebagai indikator rekaman standar
+    if (typeof MediaRecorder !== "undefined") {
+      try {
+        const mimeCandidates = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+        const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m));
+        const recorder = supportedMime
+          ? new MediaRecorder(camStreamRef.current, { mimeType: supportedMime })
+          : new MediaRecorder(camStreamRef.current);
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+      } catch {}
     }
+
+    const frameTarget = Math.max(8, Math.min(20, videoFrameCount));
+    const frameIntervalMs = Math.max(500, Math.floor((MAX_VIDEO_RECORD_SECONDS * 1000) / frameTarget));
+
+    snapCamPhotoRef.current("360° Keliling", true);
+    recordedCountRef.current = 1;
+
+    recordFrameRef.current = setInterval(() => {
+      if (recordedCountRef.current < frameTarget) {
+        snapCamPhotoRef.current("360° Keliling", true);
+        recordedCountRef.current += 1;
+      }
+    }, frameIntervalMs);
+
+    recordTickRef.current = setInterval(() => {
+      setRecordSeconds((prev) => Math.min(MAX_VIDEO_RECORD_SECONDS, prev + 1));
+    }, 1000);
+
+    recordStopTimeoutRef.current = setTimeout(() => {
+      stopVideoRecording(true);
+    }, MAX_VIDEO_RECORD_SECONDS * 1000);
+
+    toast.info("Merekam video 15 detik... Putar kemasan produk perlahan 360°.");
   };
 
-  const handleMultiFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Upload File Terpadu (Foto Multi-File & Video sekaligus dalam 1 kotak)
+  const handleUnifiedFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = "";
     if (files.length === 0) return;
 
-    const { compressImageFileToBase64 } = await import("@/lib/utils/image");
-    const newItems: DatasetPhotoItem[] = [];
-    for (const f of files) {
-      if (!f.type.startsWith("image/")) continue;
-      try {
-        const base64 = await compressImageFileToBase64(f, { maxDim: 640, quality: 0.85 });
-        newItems.push({
-          name: f.name,
-          base64,
-          sudut: selectedSudut,
-        });
-      } catch {}
+    const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+    const videoFiles = files.filter((f) => f.type.startsWith("video/"));
+
+    if (imageFiles.length === 0 && videoFiles.length === 0) {
+      toast.error("Pilih file gambar (JPG, PNG, WEBP) atau video (MP4, WebM, MOV).");
+      return;
     }
 
-    if (newItems.length > 0) {
-      onChangeItems((prev) => [...prev, ...newItems]);
-      if (allowCoverSelect && !coverBase64 && onSelectCover) {
-        onSelectCover(newItems[0].base64);
+    let addedPhotos = 0;
+    let addedVideoFrames = 0;
+
+    if (imageFiles.length > 0) {
+      const { compressImageFileToBase64 } = await import("@/lib/utils/image");
+      const newImages: DatasetPhotoItem[] = [];
+      for (const f of imageFiles) {
+        try {
+          const base64 = await compressImageFileToBase64(f, { maxDim: 640, quality: 0.85 });
+          newImages.push({
+            name: f.name,
+            base64,
+            sudut: selectedSudut,
+          });
+        } catch {}
       }
-      toast.success(`${newItems.length} foto ditambahkan ke antrean.`);
+      if (newImages.length > 0) {
+        onChangeItems((prev) => [...prev, ...newImages]);
+        if (allowCoverSelect && !coverBase64 && onSelectCover) {
+          onSelectCover(newImages[0].base64);
+        }
+        addedPhotos = newImages.length;
+      }
+    }
+
+    if (videoFiles.length > 0) {
+      setIsExtractingVideo(true);
+      try {
+        toast.info(`Mengambil ${videoFrameCount} frame dari video produk...`);
+        for (const vf of videoFiles) {
+          const frames = await extractVideoFrames(vf, videoFrameCount);
+          onChangeItems((prev) => [...prev, ...frames]);
+          if (allowCoverSelect && !coverBase64 && frames.length > 0 && onSelectCover) {
+            onSelectCover(frames[0].base64);
+          }
+          addedVideoFrames += frames.length;
+        }
+      } catch (err: any) {
+        toast.error(err?.message || "Gagal memproses file video");
+      } finally {
+        setIsExtractingVideo(false);
+      }
+    }
+
+    if (addedPhotos > 0 && addedVideoFrames > 0) {
+      toast.success(`${addedPhotos} foto dan ${addedVideoFrames} frame video berhasil ditambahkan!`);
+    } else if (addedPhotos > 0) {
+      toast.success(`${addedPhotos} foto berhasil ditambahkan.`);
+    } else if (addedVideoFrames > 0) {
+      toast.success(`${addedVideoFrames} frame dari video berhasil ditambahkan!`);
     }
   };
 
@@ -522,7 +640,7 @@ export function DatasetPhotoStudio({
           <select
             value={selectedSudut}
             onChange={(e) => setSelectedSudut(e.target.value)}
-            className="px-2 py-1 text-xs border-2 border-fg rounded bg-card font-bold cursor-pointer"
+            className="px-2 py-1 text-xs border-2 border-fg rounded-sm bg-card font-bold cursor-pointer"
           >
             {sudutOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -533,117 +651,74 @@ export function DatasetPhotoStudio({
         </div>
       </div>
 
-      {/* 3 Acquisition Mode Tabs */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* 2 Pilihan Sederhana: Unggah File (Foto/Video) atau Kamera */}
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => {
-            setAcqMode("files");
-            stopBurstCam();
+            setAcqMode("upload");
+            stopCamera();
           }}
-          className={`py-2 px-2.5 rounded-lg border-2 border-fg font-heading font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            acqMode === "files"
+          className={`py-2 px-3 rounded-sm border-2 border-fg font-heading font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            acqMode === "upload"
               ? "bg-accent text-accent-fg shadow-pop-soft"
               : "bg-card hover:bg-muted text-fg"
           }`}
         >
           <CloudUpload className="w-4 h-4 shrink-0" />
-          <span className="truncate">1. File Galeri</span>
+          <span className="truncate">Unggah File (Foto / Video)</span>
         </button>
 
         <button
           type="button"
-          onClick={() => {
-            setAcqMode("video");
-            stopBurstCam();
-          }}
-          className={`py-2 px-2.5 rounded-lg border-2 border-fg font-heading font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            acqMode === "video"
-              ? "bg-accent text-accent-fg shadow-pop-soft"
-              : "bg-card hover:bg-muted text-fg"
-          }`}
-        >
-          <Video className="w-4 h-4 shrink-0" />
-          <span className="truncate">2. Video 360°</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setAcqMode("camera_burst")}
-          className={`py-2 px-2.5 rounded-lg border-2 border-fg font-heading font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            acqMode === "camera_burst"
+          onClick={() => setAcqMode("camera")}
+          className={`py-2 px-3 rounded-sm border-2 border-fg font-heading font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            acqMode === "camera"
               ? "bg-accent text-accent-fg shadow-pop-soft"
               : "bg-card hover:bg-muted text-fg"
           }`}
         >
           <Camera className="w-4 h-4 shrink-0" />
-          <span className="truncate">3. Mode Burst Live</span>
+          <span className="truncate">Gunakan Kamera</span>
         </button>
       </div>
 
-      {/* Mode 1: File Galeri */}
-      {acqMode === "files" && (
-        <label className="border-2 border-dashed border-fg/50 hover:border-fg rounded-lg p-4 bg-muted/30 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-muted/60 transition-all">
-          <CloudUpload className="w-7 h-7 text-accent mb-1" />
+      {/* Mode 1: Unggah File Gabungan (Foto + Video) */}
+      {acqMode === "upload" && (
+        <label
+          className={`border-2 border-dashed border-fg/50 hover:border-fg rounded-md p-4 bg-muted/30 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-muted/60 transition-all ${
+            isExtractingVideo ? "opacity-60 pointer-events-none" : ""
+          }`}
+        >
+          {isExtractingVideo ? (
+            <Loader2 className="w-7 h-7 text-accent animate-spin mb-1" />
+          ) : (
+            <CloudUpload className="w-7 h-7 text-accent mb-1" />
+          )}
           <span className="font-bold text-xs">
-            Pilih Foto Produk dari Perangkat (Bisa Multi-File)
+            {isExtractingVideo
+              ? `Memproses video menjadi ${videoFrameCount} foto produk...`
+              : "Pilih Foto atau Video Produk dari Perangkat"}
           </span>
           <span className="text-[11px] text-muted-fg mt-0.5">
-            Format: JPG, PNG, WEBP. Sudut otomatis ditandai:{" "}
+            Bisa pilih banyak foto (JPG, PNG, WEBP) atau video produk (MP4, MOV). Sudut default:{" "}
             <strong className="text-fg">{selectedSudut}</strong>
           </span>
           <input
             type="file"
-            accept="image/*"
+            accept="image/*,video/*"
             multiple
-            onChange={handleMultiFilesUpload}
+            disabled={isExtractingVideo}
+            onChange={handleUnifiedFileUpload}
             className="hidden"
           />
         </label>
       )}
 
-      {/* Mode 2: Video 360 */}
-      {acqMode === "video" && (
-        <div className="space-y-2">
-          <label
-            className={`border-2 border-dashed border-fg/50 hover:border-fg rounded-lg p-4 bg-muted/30 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-muted/60 transition-all ${
-              isExtractingVideo ? "opacity-60 pointer-events-none" : ""
-            }`}
-          >
-            {isExtractingVideo ? (
-              <Loader2 className="w-7 h-7 text-accent animate-spin mb-1" />
-            ) : (
-              <Video className="w-7 h-7 text-accent mb-1" />
-            )}
-            <span className="font-bold text-xs">
-              {isExtractingVideo
-                ? `Sedang Mengekstrak ${videoFrameCount} Frame Citra dari Video...`
-                : "Unggah Video 360° Putaran Produk (Maks 15 Detik)"}
-            </span>
-            <span className="text-[11px] text-muted-fg mt-0.5">
-              Sistem otomatis mengekstrak {videoFrameCount} frame citra secara merata sepanjang video.
-            </span>
-            <input
-              type="file"
-              accept="video/*"
-              disabled={isExtractingVideo}
-              onChange={handleVideoUpload}
-              className="hidden"
-            />
-          </label>
-          <div className="flex items-center gap-2 text-[10px] text-muted-fg bg-muted px-2 py-1 rounded border border-border">
-            <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
-            <span>
-              Tip: Letakkan produk di atas meja putar atau putari produk 360° secara stabil selama 5–15 detik.
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Mode 3: Camera Burst Live */}
-      {acqMode === "camera_burst" && (
-        <div className="space-y-2 p-2 rounded-lg bg-muted/40 border border-border">
-          <div className="relative min-h-[220px] rounded overflow-hidden border-2 border-fg bg-slate-950 flex justify-center items-center">
+      {/* Mode 2: Kamera Terpadu (Foto Manual, Auto-Burst, Rekam Video 15 Detik) */}
+      {acqMode === "camera" && (
+        <div className="space-y-2 p-2.5 rounded-md bg-muted/40 border border-border">
+          <div className="relative min-h-[220px] rounded-sm overflow-hidden border-2 border-fg bg-slate-950 flex justify-center items-center">
             <video
               ref={camVideoRef}
               playsInline
@@ -657,45 +732,84 @@ export function DatasetPhotoStudio({
               status={camStatus}
               errorMessage={camError}
               isPermissionDenied={isCamDenied}
-              title="Izin Kamera Mode Burst Produk"
-              description="Tokiva membutuhkan akses kamera untuk mengambil sampel foto kemasan produk dari berbagai sudut secara langsung."
-              startingText="Menyalakan Kamera Burst..."
-              onRequestConsent={() => startBurstCam(true)}
-              onRetry={() => startBurstCam(true)}
+              title="Izin Kamera Produk"
+              description="Tokiva membutuhkan akses kamera untuk memotret atau merekam video produk langsung."
+              startingText="Menyalakan Kamera..."
+              onRequestConsent={() => startCamera(true)}
+              onRetry={() => startCamera(true)}
             />
             {camStatus === "active" && isAutoBursting && (
-              <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-red-600 text-white font-bold text-[10px] animate-pulse flex items-center gap-1 z-10">
+              <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-amber-500 text-black font-bold text-[10px] animate-pulse flex items-center gap-1 z-10">
+                <span className="w-2 h-2 rounded-full bg-black animate-ping" />
+                AUTO-BURST ({(burstIntervalMs / 1000).toFixed(1)} dtk)
+              </div>
+            )}
+            {camStatus === "active" && isRecordingVideo && (
+              <div className="absolute top-2 left-2 px-2.5 py-0.5 rounded bg-red-600 text-white font-bold text-[11px] flex items-center gap-1.5 z-10">
                 <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                BURST AKTIF ({(burstIntervalMs / 1000).toFixed(1)} dtk/frame)
+                MEREKAM {recordSeconds} / {MAX_VIDEO_RECORD_SECONDS} dtk
               </div>
             )}
           </div>
 
           {camStatus === "active" && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <Button type="button" size="sm" onClick={snapCamPhoto} icon={Camera}>
-                Ambil 1 Foto ({selectedSudut})
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={isAutoBursting ? "danger" : "outline"}
-                onClick={toggleAutoBurst}
-              >
-                {isAutoBursting
-                  ? "Hentikan Auto-Burst"
-                  : `Mulai Auto-Burst (${(burstIntervalMs / 1000).toFixed(1)} dtk)`}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  icon={Camera}
+                  disabled={isRecordingVideo}
+                  onClick={() => snapCamPhoto()}
+                >
+                  Foto Manual
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isAutoBursting ? "danger" : "outline"}
+                  icon={Zap}
+                  disabled={isRecordingVideo}
+                  onClick={toggleAutoBurst}
+                >
+                  {isAutoBursting ? "Stop Burst" : "Mode Burst"}
+                </Button>
+
+                {isRecordingVideo ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    icon={Square}
+                    onClick={() => stopVideoRecording(false)}
+                  >
+                    Stop Rekam ({recordSeconds} dtk)
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    icon={Video}
+                    disabled={isAutoBursting}
+                    onClick={startVideoRecording15s}
+                  >
+                    Rekam Video 15 Detik
+                  </Button>
+                )}
+              </div>
+
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  stopBurstCam();
-                  setAcqMode("files");
+                  stopCamera();
+                  setAcqMode("upload");
                 }}
               >
-                Matikan Kamera
+                Tutup Kamera
               </Button>
             </div>
           )}
@@ -704,18 +818,18 @@ export function DatasetPhotoStudio({
 
       {/* Preview Strip / Grid */}
       <div className="space-y-2 pt-1 border-t border-border">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="font-heading font-bold text-xs">
-              Citra Dataset ({items.length} Frame Terkumpul)
+              Foto Terkumpul ({items.length})
             </span>
             {items.length > 0 ? (
               <Badge variant="green" className="text-[10px]">
-                <Check className="w-3 h-3 mr-0.5 inline" /> Siap Unggah
+                <Check className="w-3 h-3 mr-0.5 inline" /> Siap Disimpan
               </Badge>
             ) : requiredHint ? (
               <Badge variant="yellow" className="text-[10px]">
-                Wajib Minimal 1
+                Minimal 1 Foto
               </Badge>
             ) : null}
           </div>
@@ -746,7 +860,7 @@ export function DatasetPhotoStudio({
 
                 {allowCoverSelect && (
                   <span className="text-[10px] text-muted-fg hidden sm:inline">
-                    Klik ★ untuk Sampul · Klik foto untuk Pratinjau
+                    Klik ★ untuk Sampul · Klik foto untuk Perbesar
                   </span>
                 )}
                 <button
@@ -763,7 +877,7 @@ export function DatasetPhotoStudio({
         </div>
 
         {items.length > 0 ? (
-          <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 border-2 border-border rounded-lg bg-card">
+          <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 border-2 border-border rounded-md bg-card">
             {items.map((f, i) => {
               const isCover = allowCoverSelect && coverBase64 === f.base64;
               const isSelected = selectedIndices.includes(i);
@@ -771,7 +885,7 @@ export function DatasetPhotoStudio({
                 <div
                   key={i}
                   onClick={() => setPreviewIndex(i)}
-                  className={`group relative aspect-square rounded-md overflow-hidden border-2 transition-all cursor-pointer ${
+                  className={`group relative aspect-square rounded-sm overflow-hidden border-2 transition-all cursor-pointer ${
                     isSelected
                       ? "border-accent ring-2 ring-accent"
                       : isCover
@@ -781,7 +895,11 @@ export function DatasetPhotoStudio({
                   title="Klik foto untuk memperbesar pratinjau"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={f.base64} alt={f.name || `Frame ${i + 1}`} className="w-full h-full object-cover" />
+                  <img
+                    src={f.base64}
+                    alt={f.name || `Frame ${i + 1}`}
+                    className="w-full h-full object-cover"
+                  />
 
                   <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                     <Maximize2 className="w-4 h-4 text-white drop-shadow" />
@@ -820,7 +938,7 @@ export function DatasetPhotoStudio({
                       e.stopPropagation();
                       handleRemove(i);
                     }}
-                    title="Hapus citra ini"
+                    title="Hapus foto ini"
                     className="absolute top-1 right-1 p-0.5 rounded bg-red-600 text-white hover:bg-red-700 opacity-80 group-hover:opacity-100 transition-all cursor-pointer z-10"
                   >
                     <X className="w-3 h-3" />
@@ -834,11 +952,10 @@ export function DatasetPhotoStudio({
             })}
           </div>
         ) : requiredHint ? (
-          <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
+          <div className="p-2.5 rounded-sm border border-amber-300 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
-              Belum ada foto dataset. Ambil beberapa foto dari galeri/kamera atau unggah video 360°
-              produk agar model AI dapat mengenali produk ini saat transaksi POS kasir.
+              Minimal 1 foto produk diperlukan agar kasir AI bisa mengenali produk ini saat checkout.
             </span>
           </div>
         ) : null}
@@ -862,7 +979,7 @@ export function DatasetPhotoStudio({
             className="max-w-2xl"
           >
             <div className="space-y-3 text-xs">
-              <div className="relative rounded-lg border-2 border-fg bg-slate-950 overflow-hidden flex items-center justify-center min-h-[260px] max-h-[60vh]">
+              <div className="relative rounded-md border-2 border-fg bg-slate-950 overflow-hidden flex items-center justify-center min-h-[260px] max-h-[60vh]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={previewItem.base64}
@@ -893,7 +1010,7 @@ export function DatasetPhotoStudio({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-border bg-muted/40">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-sm border border-border bg-muted/40">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <Badge variant="blue" className="text-[10px]">
                     Sudut: {previewItem.sudut}
@@ -909,7 +1026,7 @@ export function DatasetPhotoStudio({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-card font-bold cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-border bg-card font-bold cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isPreviewSelected}
